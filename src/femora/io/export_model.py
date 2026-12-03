@@ -18,8 +18,10 @@ from femora.components.actions.action import RemoveRecordersAction
 from femora.components.analysis.analysis import Analysis
 from femora.components.constraint.mp_constraints import EqualDOF, RigidDiaphragm, RigidLink
 from femora.components.damping.dampings import RayleighDamping, UniformDamping
+from femora.components.element.asd_embedded_node import ASDEmbeddedNodeElement3D
 from femora.components.element.ghost_node import GhostNodeElement
 from femora.components.interface.embedded_beam_solid_interface import EmbeddedBeamSolidInterface
+from femora.components.interface.embedded_node_interface import EmbeddedNodeInterface
 from femora.core.action_base import Action
 from femora.core.pattern_base import Pattern
 from femora.core.recorder_base import Recorder
@@ -139,8 +141,9 @@ def element_cells(model: "Model") -> np.ndarray:
     """Return which cells of the assembled mesh are elements of the model file.
 
     Ghost-node cells, such as those owning the floor-mass nodes of a building,
-    hold nodes but are not elements: they use up element tags, as in the Tcl
-    export, yet the model file has no elements of those tags.
+    hold nodes but are not elements, and embedded-node cells are written as
+    constraints: both use up element tags, as in the Tcl export, yet the model
+    file has no elements of those tags.
 
     Args:
         model: Femora Model instance with an assembled mesh.
@@ -152,7 +155,7 @@ def element_cells(model: "Model") -> np.ndarray:
     ghosts = [
         tag
         for tag in np.unique(definitions)
-        if isinstance(model.element.get(int(tag)), GhostNodeElement)
+        if isinstance(model.element.get(int(tag)), (GhostNodeElement, ASDEmbeddedNodeElement3D))
     ]
     return ~np.isin(definitions, ghosts)
 
@@ -175,7 +178,8 @@ def _write_elements(
 ) -> None:
     """Write one ``/elements/<index>`` group per Femora element definition.
 
-    Ghost-node definitions write no group: their cells are not elements.
+    Ghost-node and embedded-node definitions write no group: their cells are
+    not elements.
 
     Args:
         model: Femora Model instance with an assembled mesh.
@@ -248,7 +252,9 @@ def _write_constraints(
     the first constraint on a DOF. Equal-DOF ties and rigid links are written
     as rows, and each rigid diaphragm as a group
     ``/constraints/mp/rigid_diaphragm/<index>``, in the order of the
-    constraints.
+    constraints. Embedded-node cells, which embedded-node interfaces add to the
+    mesh, are written as rows of ``/constraints/mp/embedded_node`` in element
+    tag order, each node tied to the tetrahedron of its four retained nodes.
 
     Args:
         model: Femora Model instance with an assembled mesh.
@@ -296,6 +302,23 @@ def _write_constraints(
         group.dataset("slave", [row[1] for row in links], "int32")
         group.dataset("type", [row[2] for row in links], "int32")
 
+    mesh = model.assembled_mesh
+    definitions = np.asarray(mesh.cell_data["ElementTag"])
+    offsets = np.asarray(mesh.offset)
+    connectivity = np.asarray(mesh.cell_connectivity)
+    embedded = []
+    for cell, definition in enumerate(definitions):
+        element = model.element.get(int(definition))
+        if isinstance(element, ASDEmbeddedNodeElement3D):
+            points = connectivity[offsets[cell]:offsets[cell + 1]]
+            embedded.append(element.embedded_node(node_tags[points].tolist()))
+    if embedded:
+        group = out.group("constraints/mp/embedded_node")
+        group.dataset("node", [row[0] for row in embedded], "int32")
+        group.dataset("host", [-1] * len(embedded), "int32")
+        group.dataset("rot", [row[1] for row in embedded], "int32")
+        group.dataset("corners", [row[2] for row in embedded], "int32")
+
 
 def _constraint_rows(constraint: Any, method: str, *args: Any) -> List[tuple]:
     """Return the model-file rows of one constraint.
@@ -321,6 +344,8 @@ def _write_interfaces(model: "Model", out: ModelFile) -> None:
     """Write the model's interfaces, in the order they were created.
 
     Each embedded beam-solid interface goes to ``/interfaces/piles/<index>``.
+    Embedded-node interfaces write nothing here: the nodes they tie are
+    written with the constraints.
 
     Args:
         model: Femora Model instance with an assembled mesh.
@@ -331,6 +356,8 @@ def _write_interfaces(model: "Model", out: ModelFile) -> None:
     """
     count = 0
     for interface in model.interface.get_all().values():
+        if isinstance(interface, EmbeddedNodeInterface):
+            continue
         if not isinstance(interface, EmbeddedBeamSolidInterface):
             raise unsupported(interface)
         interface.export(out.group(f"interfaces/piles/{count:06d}"))
@@ -398,9 +425,9 @@ def _write_process(model: "Model", out: ModelFile) -> None:
     Patterns and recorders take effect only through process steps, as in the
     Tcl export, so only those named by a step are written. A recorder is named
     by its tag. Each step is a group ``/process/<index>`` labelled with the
-    step's description. A ``remove_recorders`` action with no analysis after
-    it is left out: FemoraX's recorders stop when the run ends, so it changes
-    nothing.
+    step's description; ``/process`` is written even without steps. A
+    ``remove_recorders`` action with no analysis after it is left out:
+    FemoraX's recorders stop when the run ends, so it changes nothing.
 
     Args:
         model: Femora Model instance.
@@ -414,6 +441,7 @@ def _write_process(model: "Model", out: ModelFile) -> None:
     components = [
         component() if isinstance(component, weakref.ref) else component for component, _ in steps
     ]
+    out.group("process")
     written = set()
     count = 0
     for index, component in enumerate(components):

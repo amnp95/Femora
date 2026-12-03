@@ -564,3 +564,92 @@ def test_a_pile_interface_that_is_not_round_is_refused(tmp_path):
     with pytest.raises(NotImplementedError, match="circular piles only"):
         model.export()
     assert not (tmp_path / "femorax_pile_test.femorax.h5").exists()
+
+
+def _embedded_foundation(tmp_path, p=False):
+    """A finer foundation block in a hole of a soil block, its x faces embedded in the soil."""
+    model = Model(model_name="femorax_embedded_test", model_path=str(tmp_path))
+    soil = model.material.nd.elastic_isotropic(user_name="soil", E=2.0e4, nu=0.3, rho=1.9)
+    brick = model.element.brick.std(ndof=3, material=soil)
+    blocks = {
+        "south": (-3.0, 3.0, -3.0, -1.0, -4.0, 0.0),
+        "north": (-3.0, 3.0, 1.0, 3.0, -4.0, 0.0),
+        "west": (-3.0, -1.0, -1.0, 1.0, -4.0, 0.0),
+        "east": (1.0, 3.0, -1.0, 1.0, -4.0, 0.0),
+        "below": (-1.0, 1.0, -1.0, 1.0, -4.0, -2.0),
+    }
+    for name, (x0, x1, y0, y1, z0, z1) in blocks.items():
+        model.meshpart.volume.uniform_rectangular_grid(
+            user_name=name,
+            element=brick,
+            x_min=x0,
+            x_max=x1,
+            y_min=y0,
+            y_max=y1,
+            z_min=z0,
+            z_max=z1,
+            nx=int(x1 - x0),
+            ny=int(y1 - y0),
+            nz=int(z1 - z0),
+        )
+    model.meshpart.volume.uniform_rectangular_grid(
+        user_name="foundation",
+        element=brick,
+        x_min=-1.0,
+        x_max=1.0,
+        y_min=-1.0,
+        y_max=1.0,
+        z_min=-2.0,
+        z_max=0.0,
+        nx=4,
+        ny=4,
+        nz=4,
+    )
+    model.assembler.create_section(list(blocks), num_partitions=0, merge_points=True)
+    model.assembler.create_section(["foundation"], num_partitions=0, merge_points=True)
+    model.interface.node_interface(
+        name="walls",
+        constrained_node="foundation",
+        offset=0.1,
+        normal_filter=[1, 0, 0],
+        filter_tolerance=0.98,
+        p=p,
+        K=1.0e10,
+    )
+    model.assembler.assemble(merge_points=False, progress_callback=lambda *_: None)
+    return model
+
+
+def test_export_writes_embedded_nodes_as_constraints(tmp_path):
+    from femora.components.element.asd_embedded_node import ASDEmbeddedNodeElement3D
+
+    model = _embedded_foundation(tmp_path)
+    model.export()
+    mesh = model.assembled_mesh
+    definitions = np.asarray(mesh.cell_data["ElementTag"])
+    embedded = [
+        cell
+        for cell, definition in enumerate(definitions)
+        if isinstance(model.element.get(int(definition)), ASDEmbeddedNodeElement3D)
+    ]
+    assert embedded
+    first = mesh.get_cell(embedded[0]).point_ids
+    with h5py.File(tmp_path / "femorax_embedded_test.femorax.h5", "r") as f:
+        rows = f["constraints/mp/embedded_node"]
+        assert len(rows["node"]) == len(embedded)
+        assert set(rows["host"][()]) == {-1} and set(rows["rot"][()]) == {0}
+        assert rows["corners"].shape == (len(embedded), 4)
+        assert rows["node"][0] == first[0] + 1
+        assert list(rows["corners"][0]) == [point + 1 for point in first[1:]]
+        tags = np.concatenate([f["elements"][name]["tags"][()] for name in f["elements"]])
+        assert len(tags) == mesh.n_cells - len(embedded)
+        assert not set(tags) & {cell + 1 for cell in embedded}
+        assert "interfaces" not in f
+        assert "process" in f and len(f["process"]) == 0
+
+
+def test_an_embedded_node_with_a_pressure_tie_is_refused(tmp_path):
+    model = _embedded_foundation(tmp_path, p=True)
+    with pytest.raises(ValueError, match="pressure DOFs"):
+        model.export()
+    assert not (tmp_path / "femorax_embedded_test.femorax.h5").exists()

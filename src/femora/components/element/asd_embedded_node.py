@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from femora.core.element_base import Element
 
@@ -128,3 +128,31 @@ class ASDEmbeddedNodeElement3D(Element):
             cmd += f" -KP {self.KP}"
 
         return cmd
+
+    def embedded_node(self, nodes: List[int]) -> Tuple[int, int, List[int]]:
+        """Return one embedded node as a row of a FemoraX model file.
+
+        The model file holds the node as a constraint, not an element: FemoraX
+        ties it exactly to the tetrahedron of its four retained nodes, the
+        limit of OpenSees' penalty, so ``K`` and ``KP`` are not written.
+
+        Args:
+            nodes: Five node tags ``[Cnode, Rnode1, Rnode2, Rnode3, Rnode4]``.
+
+        Returns:
+            tuple[int, int, list[int]]: ``(embedded node, rot, retained
+            nodes)``; ``rot`` is 1 when the rotations are tied too.
+
+        Raises:
+            ValueError: If ``nodes`` does not contain exactly five node tags,
+                or if the pressure tie (``p``) is on, which the model file
+                cannot express.
+        """
+        if len(nodes) != 5:
+            raise ValueError("ASDEmbeddedNodeElement3D requires 5 nodes (1 constrained, 4 retained)")
+        if self.p:
+            raise ValueError(
+                "ASDEmbeddedNodeElement3D ties pressure DOFs (p=True), which a FemoraX model file "
+                "cannot express"
+            )
+        return int(nodes[0]), int(self.rot), [int(node) for node in nodes[1:]]
