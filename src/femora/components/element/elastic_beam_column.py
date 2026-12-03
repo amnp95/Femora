@@ -5,11 +5,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import List, Union
+from typing import TYPE_CHECKING, List, Union
 
 from femora.core.element_base import Element
 from femora.core.section_base import Section
 from femora.core.transformation_base import GeometricTransformation
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class ElasticBeamColumnElement(Element):
@@ -194,6 +197,48 @@ class ElasticBeamColumnElement(Element):
             cmd_parts.append("-cMass")
 
         return " ".join(cmd_parts)
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this element definition into its group of a FemoraX model file.
+
+        FemoraX has no elastic beam-column element, so the element is written
+        as a displacement-based beam with two Gauss points, the same elastic
+        section and the same transformation. For a prismatic member its
+        stiffness is the elastic beam-column's: the cubic deflection is exact
+        under end forces, and two points integrate its stiffness exactly. A
+        nonzero mass density is written as the mass per length; FemoraX gives
+        the rotations their rotary inertia too, where OpenSees gives them no
+        mass.
+
+        Args:
+            out: Group ``/elements/<index>`` of the model file.
+
+        Raises:
+            ValueError: If the element has 3 DOFs per node, since FemoraX
+                models are 3D, or if its section is not an elastic section,
+                since only that keeps the displacement-based beam linear.
+        """
+        from femora.components.section.beam.elastic import ElasticSection
+
+        if self._ndof != 6:
+            raise ValueError(
+                f"ElasticBeamColumnElement with {self._ndof} DOFs per node cannot be exported; FemoraX "
+                "models are 3D and need 6 DOFs per node"
+            )
+        if not isinstance(self._section, ElasticSection):
+            raise ValueError(
+                f"ElasticBeamColumnElement with a {type(self._section).__name__} cannot be exported; "
+                "FemoraX writes it as a displacement-based beam, which is elastic only with an "
+                "ElasticSection"
+            )
+        out.attributes(
+            type="dispBeamColumn",
+            section=self._section.tag,
+            transformation=self._transformation.tag,
+            integration_points=2,
+            mass_per_length=self.massDens if self.massDens != 0.0 else None,
+            consistent_mass=True if self.cMass else None,
+        )
 
     def get_mass_per_length(self) -> float:
         """Return the mass density per unit length.

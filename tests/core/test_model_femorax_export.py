@@ -653,3 +653,52 @@ def test_an_embedded_node_with_a_pressure_tie_is_refused(tmp_path):
     with pytest.raises(ValueError, match="pressure DOFs"):
         model.export()
     assert not (tmp_path / "femorax_embedded_test.femorax.h5").exists()
+
+
+def _elastic_cantilever(tmp_path, fiber=False):
+    """A cantilever of two elasticBeamColumn elements."""
+    import femora.components.element.elastic_beam_column  # noqa: F401
+    import femora.components.section.fiber  # noqa: F401
+
+    model = Model(model_name="femorax_elastic_beam_test", model_path=str(tmp_path))
+    if fiber:
+        steel = model.material.uniaxial.elastic(user_name="steel", E=2.0e8)
+        section = model.section.fiber.section(user_name="fibers", GJ=1.0e4)
+        section.add_fiber(y_loc=0.1, z_loc=0.1, area=1.0e-3, material=steel)
+    else:
+        section = model.section.beam.elastic(
+            user_name="column", E=2.0e8, A=0.04, Iz=1.3e-4, Iy=1.3e-4, G=7.7e7, J=2.2e-4
+        )
+    transformation = model.transformation.transformation3d(
+        transf_type="Linear", vecxz_x=0.0, vecxz_y=0.0, vecxz_z=1.0
+    )
+    beam = model.element.beam.elastic(
+        ndof=6, section=section, transformation=transformation, massDens=7.85e-2, cMass=True
+    )
+    model.meshpart.line.single_line(
+        user_name="cantilever", element=beam, x0=0.0, y0=0.0, z0=0.0, x1=4.0, y1=0.0, z1=0.0, number_of_lines=2
+    )
+    model.assembler.create_section(meshparts=["cantilever"], num_partitions=0, merge_points=True)
+    model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
+    return model, section, transformation
+
+
+def test_elastic_beam_columns_are_written_as_displacement_beams(tmp_path):
+    model, section, transformation = _elastic_cantilever(tmp_path)
+    model.export()
+    with h5py.File(tmp_path / "femorax_elastic_beam_test.femorax.h5", "r") as f:
+        group = f["elements/000000"]
+        assert group.attrs["type"] == "dispBeamColumn"
+        assert group.attrs["section"] == section.tag
+        assert group.attrs["transformation"] == transformation.tag
+        assert group.attrs["integration_points"] == 2
+        assert group.attrs["mass_per_length"] == 7.85e-2
+        assert group.attrs["consistent_mass"] == 1
+        assert group["connectivity"].shape == (2, 2)
+        assert f[f"sections/{section.tag}"].attrs["type"] == "Elastic"
+
+
+def test_an_elastic_beam_column_with_a_nonlinear_section_is_refused(tmp_path):
+    model, _, _ = _elastic_cantilever(tmp_path, fiber=True)
+    with pytest.raises(ValueError, match="ElasticSection"):
+        model.export()
