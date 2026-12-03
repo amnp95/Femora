@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Sequence
+from typing import TYPE_CHECKING, List, Sequence
 
 import numpy as np
 import pyvista as pv
@@ -21,6 +21,9 @@ from femora.components.mesh.line_meshparts import SingleLineMesh, StructuredLine
 from femora.core.event_bus import FemoraEvent
 from femora.components.interface.embedded_info import EmbeddedInfo
 from femora.core.region_base import RegionBase
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 @dataclass
@@ -1146,6 +1149,50 @@ class EmbeddedBeamSolidInterface(InterfaceBase, HandlesDecompositionMixin):
                 )
             file_handle.write("}\n")
             file_handle.write("barrier\n")
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this interface into its group of a FemoraX model file.
+
+        FemoraX holds OpenSees' embedded beam tie exactly, without a penalty,
+        so only the parts are written: the radius, the point counts, the beam
+        elements of every pile path and the solid elements found around them
+        at assembly, in the order the Tcl export names them. The penalty, the
+        Lagrange choice, the scale factors and the selection margin are
+        OpenSees-only and are not written.
+
+        Args:
+            out: Group ``/interfaces/piles/<index>`` of the model file.
+
+        Raises:
+            NotImplementedError: If the shape is not a circle.
+            RuntimeError: If the interface is not managed by an
+                InterfaceManager.
+            ValueError: If no beam elements were found, for example because
+                the mesh has not been assembled.
+        """
+        if self.shape != "circle":
+            raise NotImplementedError(
+                f"EmbeddedBeamSolidInterface '{self.name}' has shape '{self.shape}'; "
+                "the FemoraX model file supports circular piles only"
+            )
+        if self._owner is None:
+            raise RuntimeError(
+                f"EmbeddedBeamSolidInterface '{self.name}' must be managed by InterfaceManager before export"
+            )
+        start = self._owner._mesh_maker._start_ele_tag
+        beams = {}
+        solids = {}
+        for info in self._instance_embeddedinfo_list:
+            for beam_cells, solid_cells in info.beams_solids:
+                beams.update(dict.fromkeys(beam_cells))
+                solids.update(dict.fromkeys(solid_cells))
+        if not beams:
+            raise ValueError(
+                f"EmbeddedBeamSolidInterface '{self.name}' has no beam elements; assemble the model first"
+            )
+        out.attributes(radius=self.radius, name=self.name, n_peri=self.n_peri, n_long=int(self.n_long))
+        out.dataset("elements", [start + cell for cell in beams], "int32")
+        out.dataset("bricks", [start + cell for cell in solids], "int32")
 
     def _get_recorder(self, 
                       res_type: list[str],

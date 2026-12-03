@@ -151,6 +151,18 @@ class PenaltyConstraintHandler(ConstraintHandler):
             The Tcl command string.
         """
         return f"constraints Penalty {self.alpha_s} {self.alpha_m}"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this constraint handler on an analysis step of a FemoraX model file.
+
+        FemoraX eliminates every constraint exactly, the limit of the penalty,
+        so the penalty numbers are not written. The step is written with the
+        Transformation handler, FemoraX's counterpart.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(constraint_handler="Transformation")
     
 
 
@@ -199,6 +211,18 @@ class LagrangeConstraintHandler(ConstraintHandler):
             The Tcl command string.
         """
         return f"constraints Lagrange {self.alpha_s} {self.alpha_m}"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this constraint handler on an analysis step of a FemoraX model file.
+
+        FemoraX eliminates every constraint exactly, as the multipliers do,
+        so the scaling factors are not written. The step is written with the
+        Transformation handler, FemoraX's counterpart.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(constraint_handler="Transformation")
     
 
 

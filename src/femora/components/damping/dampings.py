@@ -501,6 +501,31 @@ class UniformDamping(Damping):
             res += f" -fact {self.tsTagScaleFactorVsTime}"
         return res
 
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this damping into a region's group of a FemoraX model file.
+
+        The exporter adds the region's elements. The activation and
+        deactivation times and the scaling time series are written only when
+        set.
+
+        Note:
+            FemoraX fits the filters so that the measured damping ratio is
+            ``dampingRatio`` over the band, where OpenSees' fit gives less
+            towards ``freq2``; the model file's ``fit`` attribute is left at
+            FemoraX's default.
+
+        Args:
+            out: Group ``/damping/uniform/<index>`` of the model file.
+        """
+        out.attributes(
+            ratio=self.dampingRatio,
+            freq1=self.freql,
+            freq2=self.freq2,
+            activate_time=self.Ta,
+            deactivate_time=self.Td,
+            factor_series=self.tsTagScaleFactorVsTime,
+        )
+
     @staticmethod
     def get_type() -> str:
         """Get the damping type name.

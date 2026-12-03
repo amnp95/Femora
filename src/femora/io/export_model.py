@@ -17,8 +17,9 @@ import numpy as np
 from femora.components.actions.action import RemoveRecordersAction
 from femora.components.analysis.analysis import Analysis
 from femora.components.constraint.mp_constraints import EqualDOF, RigidDiaphragm, RigidLink
-from femora.components.damping.dampings import RayleighDamping
+from femora.components.damping.dampings import RayleighDamping, UniformDamping
 from femora.components.element.ghost_node import GhostNodeElement
+from femora.components.interface.embedded_beam_solid_interface import EmbeddedBeamSolidInterface
 from femora.core.action_base import Action
 from femora.core.pattern_base import Pattern
 from femora.core.recorder_base import Recorder
@@ -79,21 +80,14 @@ def _write_model(model: "Model", out: ModelFile) -> None:
         out: Root group of the model file.
 
     Raises:
-        NotImplementedError: If the model holds interfaces, or another
-            component without a model-file export.
+        NotImplementedError: If the model holds a component without a
+            model-file export.
     """
     mesh = model.assembled_mesh
     node_tags = np.arange(model.get_start_node_tag(), model.get_start_node_tag() + mesh.n_points)
     element_tags = np.arange(model.get_start_ele_tag(), model.get_start_ele_tag() + mesh.n_cells)
     coordinates = np.asarray(mesh.points, dtype=np.float64)
     ndf = _node_dofs(mesh)
-
-    interfaces = model.interface.get_all()
-    if interfaces:
-        raise NotImplementedError(
-            f"Interfaces ({', '.join(interfaces)}) cannot be exported to a FemoraX model file yet; "
-            "use model.export_to_tcl() to run this model with OpenSees"
-        )
 
     out.attributes(
         schema_version=list(SCHEMA_VERSION),
@@ -118,6 +112,7 @@ def _write_model(model: "Model", out: ModelFile) -> None:
     _write_elements(model, out, node_tags, element_tags)
     _write_mass(mesh, out, node_tags, ndf)
     _write_constraints(model, out, node_tags, coordinates, ndf)
+    _write_interfaces(model, out)
     _write_damping(model, out, element_tags)
     for series in model.time_series:
         export_component(series, out.group(f"time_series/{series.tag}"))
@@ -322,13 +317,35 @@ def _constraint_rows(constraint: Any, method: str, *args: Any) -> List[tuple]:
     return rows(*args)
 
 
+def _write_interfaces(model: "Model", out: ModelFile) -> None:
+    """Write the model's interfaces, in the order they were created.
+
+    Each embedded beam-solid interface goes to ``/interfaces/piles/<index>``.
+
+    Args:
+        model: Femora Model instance with an assembled mesh.
+        out: Root group of the model file.
+
+    Raises:
+        NotImplementedError: If an interface is of another type.
+    """
+    count = 0
+    for interface in model.interface.get_all().values():
+        if not isinstance(interface, EmbeddedBeamSolidInterface):
+            raise unsupported(interface)
+        interface.export(out.group(f"interfaces/piles/{count:06d}"))
+        count += 1
+
+
 def _write_damping(model: "Model", out: ModelFile, element_tags: np.ndarray) -> None:
     """Write the damping of every element region, in region-tag order.
 
     Rayleigh damping, frequency Rayleigh damping included, goes to
-    ``/damping/rayleigh/<index>`` with the region's elements. A region without
-    damping or without elements (ghost-node cells are not elements), and the
-    global region (which the Tcl export also leaves out), write nothing.
+    ``/damping/rayleigh/<index>`` and uniform damping to
+    ``/damping/uniform/<index>``, each with the region's elements. A region
+    without damping or without elements (ghost-node cells are not elements),
+    a uniform damping with a ratio of 0 (it damps nothing), and the global
+    region (which the Tcl export also leaves out), write nothing.
 
     Args:
         model: Femora Model instance with an assembled mesh.
@@ -338,11 +355,12 @@ def _write_damping(model: "Model", out: ModelFile, element_tags: np.ndarray) -> 
     Raises:
         ValueError: If a node region appears in the mesh.
         NotImplementedError: If a damped region excludes its nodes
-            (``element_only``), or if its damping is not Rayleigh damping.
+            (``element_only``), or if its damping is neither Rayleigh nor
+            uniform damping.
     """
     regions = np.asarray(model.assembled_mesh.cell_data["Region"])
     elements = element_cells(model)
-    count = 0
+    counts = {"rayleigh": 0, "uniform": 0}
     for region_tag in np.unique(regions):
         region = model.region.get(int(region_tag))
         if region.get_type().lower() == "noderegion":
@@ -351,21 +369,27 @@ def _write_damping(model: "Model", out: ModelFile, element_tags: np.ndarray) -> 
         members = element_tags[(regions == region_tag) & elements]
         if damping is None or region.get_type() == "GlobalRegion" or not len(members):
             continue
+        if isinstance(damping, UniformDamping) and damping.dampingRatio == 0.0:
+            continue
         if getattr(region, "element_only", False):
             raise NotImplementedError(
                 f"Region {region_tag} damps its elements only (-eleOnly), which the FemoraX model file "
                 "cannot express yet"
             )
-        if not isinstance(damping, RayleighDamping):
+        if isinstance(damping, RayleighDamping):
+            kind = "rayleigh"
+        elif isinstance(damping, UniformDamping):
+            kind = "uniform"
+        else:
             raise unsupported(damping)
         group = out.group(
-            f"damping/rayleigh/{count:06d}",
+            f"damping/{kind}/{counts[kind]:06d}",
             femora_tag=int(region_tag),
             femora_name=region.user_name,
         )
         damping.export(group)
         group.dataset("elements", members, "int32")
-        count += 1
+        counts[kind] += 1
 
 
 def _write_process(model: "Model", out: ModelFile) -> None:

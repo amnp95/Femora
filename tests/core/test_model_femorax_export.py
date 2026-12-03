@@ -422,3 +422,145 @@ def test_structural_values_the_model_file_cannot_express_are_refused(tmp_path):
     model.process.add_step(static)
     with pytest.raises(NotImplementedError, match="RemoveRecordersAction"):
         model.export(str(tmp_path / "recorders.femorax.h5"))
+
+
+def test_export_writes_uniform_damping_and_drm_patterns(tmp_path):
+    model = _column(tmp_path)
+    model.region.get("soil_region").damping = model.damping.uniform(
+        dampingRatio=0.05, freql=0.1, freq2=10.0, Td=8.0
+    )
+    rotated = model.pattern.h5drm(
+        filepath="motion.h5drm",
+        factor=2.0,
+        crd_scale=1.0e-3,
+        distance_tolerance=1.0e-3,
+        do_coordinate_transformation=1,
+        transform_matrix=[0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+        origin=[1.0, 2.0, 3.0],
+    )
+    plain = model.pattern.h5drm(
+        filepath="/data/motion.h5drm",
+        factor=1.0,
+        crd_scale=1.0,
+        distance_tolerance=0.01,
+        do_coordinate_transformation=0,
+        transform_matrix=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+        origin=[0.0, 0.0, 0.0],
+    )
+    model.process.add_step(rotated)
+    model.process.add_step(plain)
+    model.export()
+    with h5py.File(tmp_path / "femorax_export_test.femorax.h5", "r") as f:
+        assert "rayleigh" not in f["damping"]
+        uniform = f["damping/uniform/000000"]
+        assert uniform.attrs["ratio"] == 0.05
+        assert (uniform.attrs["freq1"], uniform.attrs["freq2"]) == (0.1, 10.0)
+        assert uniform.attrs["deactivate_time"] == 8.0
+        assert "activate_time" not in uniform.attrs and "factor_series" not in uniform.attrs
+        assert "fit" not in uniform.attrs
+        assert list(uniform["elements"][()]) == [1, 2]
+
+        drm = f[f"patterns/{rotated.tag}"]
+        assert drm.attrs["type"] == "H5DRM" and drm.attrs["file"] == "motion.h5drm"
+        assert drm.attrs["crd_scale"] == 1.0e-3 and drm.attrs["do_coordinate_transformation"] == 1
+        assert drm["transform"].shape == (3, 3) and drm["transform"][1, 0] == -1.0
+        assert list(drm["origin"][()]) == [1.0, 2.0, 3.0]
+        untransformed = f[f"patterns/{plain.tag}"]
+        assert untransformed.attrs["do_coordinate_transformation"] == 0
+        assert "transform" not in untransformed and "origin" not in untransformed
+
+
+def test_uniform_damping_with_a_zero_ratio_writes_nothing(tmp_path):
+    model = _column(tmp_path)
+    model.region.get("soil_region").damping = model.damping.uniform(dampingRatio=0.0, freql=0.1, freq2=10.0)
+    model.export()
+    with h5py.File(tmp_path / "femorax_export_test.femorax.h5", "r") as f:
+        assert "damping" not in f
+
+
+def _pile(tmp_path, shape="circle"):
+    """A pile of four beam elements in a 3 x 3 x 4 block of bricks, tied by an interface."""
+    import femora.components.element.disp_beam_column  # noqa: F401
+
+    model = Model(model_name="femorax_pile_test", model_path=str(tmp_path))
+    soil = model.material.nd.elastic_isotropic(user_name="soil", E=2.0e5, nu=0.3, rho=2.0)
+    brick = model.element.brick.std(ndof=3, material=soil)
+    model.meshpart.volume.uniform_rectangular_grid(
+        user_name="soil",
+        element=brick,
+        x_min=-1.5,
+        x_max=1.5,
+        y_min=-1.5,
+        y_max=1.5,
+        z_min=-4.0,
+        z_max=0.0,
+        nx=3,
+        ny=3,
+        nz=4,
+    )
+    section = model.section.beam.elastic(
+        user_name="pile", E=3.0e7, A=0.28, Iz=6.4e-3, Iy=6.4e-3, G=1.2e7, J=1.3e-2
+    )
+    transformation = model.transformation.transformation3d(
+        transf_type="Linear", vecxz_x=-1.0, vecxz_y=0.0, vecxz_z=0.0
+    )
+    beam = model.element.beam.disp(ndof=6, section=section, transformation=transformation, numIntgrPts=3)
+    model.meshpart.line.single_line(
+        user_name="pile", element=beam, x0=0.1, y0=0.2, z0=-3.0, x1=0.1, y1=0.2, z1=0.0, number_of_lines=4
+    )
+    options = {"width": 0.6, "height": 0.6, "_diagnostic_geometry": True} if shape == "rectangle" else {}
+    model.interface.beam_solid_interface(
+        name="pile_soil",
+        beam_part="pile",
+        solid_parts=["soil"],
+        shape=shape,
+        radius=0.3,
+        n_long=4,
+        **options,
+    )
+    model.assembler.create_section(meshparts=["soil"], num_partitions=0, merge_points=True)
+    model.assembler.create_section(meshparts=["pile"], num_partitions=0, merge_points=False)
+    model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
+    model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1.0e-6)
+    static = model.analysis.static(
+        name="push",
+        constraint_handler=model.analysis.constraint.penalty(alpha_s=1.0e12, alpha_m=1.0e12),
+        numberer=model.analysis.numberer.rcm(),
+        system=model.analysis.system.bandgeneral(),
+        algorithm=model.analysis.algorithm.newton(),
+        test=model.analysis.test.normdispincr(tol=1.0e-8, max_iter=10),
+        integrator=model.analysis.integrator.loadcontrol(incr=1.0),
+        num_steps=1,
+    )
+    model.process.add_step(static)
+    return model
+
+
+def test_export_writes_a_pile_interface(tmp_path):
+    from femora.components.element.disp_beam_column import DispBeamColumnElement
+
+    model = _pile(tmp_path)
+    model.export()
+    definitions = np.asarray(model.assembled_mesh.cell_data["ElementTag"])
+    beams = [
+        model.get_start_ele_tag() + cell
+        for cell, definition in enumerate(definitions)
+        if isinstance(model.element.get(int(definition)), DispBeamColumnElement)
+    ]
+    with h5py.File(tmp_path / "femorax_pile_test.femorax.h5", "r") as f:
+        interface = f["interfaces/piles/000000"]
+        assert interface.attrs["radius"] == 0.3 and interface.attrs["name"] == "pile_soil"
+        assert (interface.attrs["n_peri"], interface.attrs["n_long"]) == (8, 4)
+        assert "penalty_param" not in interface.attrs
+        assert sorted(interface["elements"][()]) == beams
+        bricks = set(interface["bricks"][()])
+        tags = set(np.concatenate([f["elements"][name]["tags"][()] for name in f["elements"]]))
+        assert bricks and bricks <= tags - set(beams)
+        assert f["process/000000"].attrs["constraint_handler"] == "Transformation"
+
+
+def test_a_pile_interface_that_is_not_round_is_refused(tmp_path):
+    model = _pile(tmp_path, shape="rectangle")
+    with pytest.raises(NotImplementedError, match="circular piles only"):
+        model.export()
+    assert not (tmp_path / "femorax_pile_test.femorax.h5").exists()

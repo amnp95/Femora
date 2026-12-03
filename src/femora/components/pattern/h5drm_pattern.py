@@ -7,9 +7,12 @@
 
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from typing import TYPE_CHECKING, Optional, Sequence
 
 from femora.core.pattern_base import Pattern
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class H5DRMPattern(Pattern):
@@ -118,3 +121,33 @@ class H5DRMPattern(Pattern):
             f"{self.factor} {self.crd_scale} {self.distance_tolerance} "
             f"{self.do_coordinate_transformation} {matrix} {origin}"
         )
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this pattern into its group of a FemoraX model file.
+
+        The dataset path is written as given; FemoraX reads a relative path
+        relative to the model file's folder. The transformation matrix and
+        origin are written only when the coordinate transformation is on.
+
+        Note:
+            FemoraX reads the dataset's motions as they are, in the frame of
+            its coordinates, and turns them with the coordinate
+            transformation. OpenSees negates every vertical motion it reads
+            and does not turn the motions, so a dataset with vertical motion
+            or a rotated frame means something else in the two programs.
+
+        Args:
+            out: Group ``/patterns/<tag>`` of the model file.
+        """
+        out.attributes(
+            type="H5DRM",
+            file=self.filepath,
+            factor=self.factor,
+            crd_scale=self.crd_scale,
+            distance_tolerance=self.distance_tolerance,
+            do_coordinate_transformation=self.do_coordinate_transformation,
+        )
+        if self.do_coordinate_transformation:
+            matrix = self.transform_matrix
+            out.dataset("transform", [matrix[0:3], matrix[3:6], matrix[6:9]], "float64")
+            out.dataset("origin", self.origin, "float64")
