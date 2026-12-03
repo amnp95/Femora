@@ -5,9 +5,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from femora.core.analysis.system import System
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class FullGeneralSystem(System):
@@ -44,6 +47,17 @@ class FullGeneralSystem(System):
             The Tcl command string.
         """
         return "system FullGeneral"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this system's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and chooses its own solver; solver options
+        are not written.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(system=self.system_type)
     
 
 
@@ -81,6 +95,17 @@ class BandGeneralSystem(System):
             The Tcl command string.
         """
         return "system BandGeneral"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this system's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and chooses its own solver; solver options
+        are not written.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(system=self.system_type)
     
 
 
@@ -118,6 +143,17 @@ class BandSPDSystem(System):
             The Tcl command string.
         """
         return "system BandSPD"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this system's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and chooses its own solver; solver options
+        are not written.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(system=self.system_type)
     
 
 
@@ -155,6 +191,17 @@ class ProfileSPDSystem(System):
             The Tcl command string.
         """
         return "system ProfileSPD"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this system's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and chooses its own solver; solver options
+        are not written.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(system=self.system_type)
     
 
 
@@ -192,6 +239,17 @@ class SuperLUSystem(System):
             The Tcl command string.
         """
         return "system SuperLU"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this system's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and chooses its own solver; solver options
+        are not written.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(system=self.system_type)
     
 
 
@@ -238,6 +296,17 @@ class UmfpackSystem(System):
         if self.lvalue_fact is not None:
             cmd += f" -lvalueFact {self.lvalue_fact}"
         return cmd
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this system's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and chooses its own solver; solver options
+        are not written.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(system=self.system_type)
     
 
 
@@ -290,6 +359,17 @@ class MumpsSystem(System):
             cmd += f" -ICNTL7 {self.icntl7}"
         return cmd
 
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this system's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and chooses its own solver; solver options
+        are not written.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(system=self.system_type)
+
 
 class MPIDiagonalSystem(System):
     """Parallel diagonal solver for explicit analyses (``system MPIDiagonal``)."""
@@ -299,6 +379,17 @@ class MPIDiagonalSystem(System):
 
     def to_tcl(self) -> str:
         return "system MPIDiagonal"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this system's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and chooses its own solver; solver options
+        are not written.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(system=self.system_type)
     
 
 

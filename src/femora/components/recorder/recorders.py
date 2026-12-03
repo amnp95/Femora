@@ -5,11 +5,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import List, Dict, Optional, Union
+from typing import TYPE_CHECKING, List, Dict, Optional, Union
+
+import numpy as np
 
 from femora.core.group import ElementGroup
 from femora.core.recorder_base import Recorder
 from femora.components.interface.embedded_beam_solid_interface import EmbeddedBeamSolidInterface
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 def _resolve_element_group_tag(recorder: Recorder, group_input) -> int:
@@ -338,6 +343,41 @@ class NodeRecorder(Recorder):
         
         return cmd
 
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this recorder into its group of a FemoraX model file.
+
+        A node range is written as the list of its node tags. ``cores`` is not
+        written: FemoraX writes one file for the whole model.
+
+        Args:
+            out: Group ``/recorders/<tag>`` of the model file.
+
+        Raises:
+            NotImplementedError: If the recorder writes XML, binary or TCP
+                output, selects its nodes by region, or uses a time series,
+                which the model-file export does not support yet.
+        """
+        if not self.file_name or self.region or self.time_series:
+            raise NotImplementedError(
+                f"Node recorder {self.tag}: only -file output of listed nodes or a node range "
+                "can be exported to a FemoraX model file yet"
+            )
+        if self.nodes:
+            nodes = list(self.nodes)
+        else:
+            nodes = list(range(self.node_range[0], self.node_range[1] + 1))
+        out.attributes(
+            type="Node",
+            file=self.file_name,
+            response=self.resp_type,
+            time=True if self.time else None,
+            dT=float(self.delta_t) if self.delta_t else None,
+            precision=int(self.precision),
+            close_on_write=True if self.close_on_write else None,
+        )
+        out.dataset("nodes", nodes, "int32")
+        out.dataset("dofs", self.dofs, "int32")
+
 
 class DriftRecorder(Recorder):
     """Recorder for inter-story drift ratios.
@@ -650,6 +690,58 @@ class VTKHDFRecorder(Recorder):
             cmd += f" -region {_resolve_element_group_tag(self, self.element_group)}"
         
         return cmd
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this recorder into its group of a FemoraX model file.
+
+        The output file is named as in the Tcl export, results folder and
+        ``$pid`` included; FemoraX writes one file for the whole model, so
+        ``cores`` is not written. A region restricts the recorder to the
+        region's elements, which are written as element tags.
+
+        Args:
+            out: Group ``/recorders/<tag>`` of the model file.
+
+        Raises:
+            ValueError: If more than one region is given.
+            NotImplementedError: If the recorder is restricted to an element
+                group, which the model-file export does not support yet.
+        """
+        if self.element_group is not None:
+            raise NotImplementedError(
+                f"VTKHDF recorder {self.tag}: an element group cannot be exported to a FemoraX "
+                "model file yet"
+            )
+        out.attributes(
+            type="VTKHDF",
+            file=self._file_name(),
+            dT=None if self.delta_t is None else float(self.delta_t),
+            rTolDt=None if self.r_tol_dt is None else float(self.r_tol_dt),
+            responses=" ".join(self.resp_types),
+        )
+        if self.region is not None:
+            region_tags = self._resolve_regions(self.region)
+            if len(region_tags) != 1:
+                raise ValueError("VTKHDFRecorder supports exactly one region")
+            model = self._mesh_maker()
+            regions = np.asarray(model.assembled_mesh.cell_data["Region"])
+            cells = np.flatnonzero(regions == region_tags[0])
+            out.dataset("elements", model.get_start_ele_tag() + cells, "int32")
+
+    def _file_name(self) -> str:
+        """Return the output file name that the Tcl export writes.
+
+        Returns:
+            str: Results folder, base name followed by ``$pid``, and format
+            extension (``vtkhdf`` when the base name has none).
+        """
+        name = self.file_base_name.split(".")
+        fileformat = "vtkhdf" if len(name) < 2 else name[-1]
+        name = name[0] + "$pid"
+        results_folder = _results_folder(self)
+        if results_folder != "./":
+            name = results_folder + name
+        return name + "." + fileformat
 
 
 class MPCORecorder(Recorder):

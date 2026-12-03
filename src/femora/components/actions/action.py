@@ -16,6 +16,7 @@ from femora.core.material_base import Material
 
 if TYPE_CHECKING:
     from femora.core.model import Model
+    from femora.io.model_file import ModelFileGroup
 
 
 class WipeAction(Action):
@@ -92,6 +93,14 @@ class WipeAnalysisAction(Action):
         """
         return "wipeAnalysis"
 
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this action as a step of a FemoraX model file's process.
+
+        Args:
+            out: Group ``/process/<index>`` of the model file.
+        """
+        out.attributes(kind="wipe_analysis")
+
 
 class ResetAction(Action):
     """Reset action to revert the model state.
@@ -165,6 +174,14 @@ class LoadConstAction(Action):
             The Tcl command string.
         """
         return "loadConst"
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this action as a step of a FemoraX model file's process.
+
+        Args:
+            out: Group ``/process/<index>`` of the model file.
+        """
+        out.attributes(kind="load_const")
 
 
 class ExitAction(Action):
@@ -278,6 +295,14 @@ class SetTimeAction(Action):
             The Tcl command string.
         """
         return f"setTime {self.pseudo_time}"
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this action as a step of a FemoraX model file's process.
+
+        Args:
+            out: Group ``/process/<index>`` of the model file.
+        """
+        out.attributes(kind="set_time", time=float(self.pseudo_time))
 
 
 class TclAction(Action):
@@ -465,6 +490,23 @@ class UpdateMaterialStageToElasticAction(Action):
                 cmd += tmp + "\n"
         return cmd
 
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this action as a step of a FemoraX model file's process.
+
+        The materials listed are those the Tcl export switches, in the same
+        order.
+
+        Args:
+            out: Group ``/process/<index>`` of the model file.
+        """
+        materials = [
+            mat.tag
+            for mat in self._mesh_maker.material.get_all().values()
+            if mat.updateMaterialStage("Elastic") != ""
+        ]
+        out.attributes(kind="update_material_stage", stage=0)
+        out.dataset("materials", materials, "int32")
+
 
 class UpdateMaterialStageToPlasticAction(Action):
     """Update material stage to plastic action.
@@ -510,6 +552,23 @@ class UpdateMaterialStageToPlasticAction(Action):
             if tmp != "":
                 cmd += tmp + "\n"
         return cmd
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this action as a step of a FemoraX model file's process.
+
+        The materials listed are those the Tcl export switches, in the same
+        order.
+
+        Args:
+            out: Group ``/process/<index>`` of the model file.
+        """
+        materials = [
+            mat.tag
+            for mat in self._mesh_maker.material.get_all().values()
+            if mat.updateMaterialStage("Plastic") != ""
+        ]
+        out.attributes(kind="update_material_stage", stage=1)
+        out.dataset("materials", materials, "int32")
 
 
 class RemoveLoadPatternsAction(Action):

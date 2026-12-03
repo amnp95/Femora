@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from femora.core.analysis.algorithm import Algorithm
 from femora.core.analysis.constraint_handler import ConstraintHandler
@@ -14,6 +14,9 @@ from femora.core.analysis.numberer import Numberer
 from femora.core.analysis.system import System
 from femora.core.analysis.test import Test
 from femora.core.analysis_component_base import AnalysisComponent
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class Analysis(AnalysisComponent):
@@ -310,6 +313,53 @@ class Analysis(AnalysisComponent):
         commands.append("wipeAnalysis")
 
         return "\n".join(commands)
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this analysis as a step of a FemoraX model file's process.
+
+        The step carries the analysis settings and, through their own
+        ``export`` methods, those of its six components. Femora's retry and
+        substep recovery is written as ``max_retries``, ``num_sublevels`` and
+        ``num_substeps``, which FemoraX applies as the Tcl export's loop does.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+
+        Raises:
+            NotImplementedError: If the analysis is a VariableTransient one or
+                uses a time-step ramp, or a component has no model-file export.
+            ValueError: If a component holds options the model file cannot
+                express.
+        """
+        from femora.io.model_file import export_component
+
+        if self.analysis_type == "VariableTransient" or self.dt_min is not None:
+            raise NotImplementedError(
+                f"Analysis '{self.name}': VariableTransient analyses and time-step ramps cannot be "
+                "exported to a FemoraX model file yet"
+            )
+        transient = self.analysis_type == "Transient"
+        out.attributes(
+            kind="analysis",
+            name=self.name,
+            analysis_type=self.analysis_type,
+            dt=float(self.dt) if transient else None,
+            num_steps=None if self.num_steps is None else int(self.num_steps),
+            final_time=None if self.final_time is None else float(self.final_time),
+            max_retries=int(self.max_retries),
+            num_sublevels=self.num_sublevels,
+            num_substeps=self.num_substeps,
+            initialize=True if self.initialize else None,
+        )
+        for component in (
+            self.integrator,
+            self.algorithm,
+            self.test,
+            self.constraint_handler,
+            self.numberer,
+            self.system,
+        ):
+            export_component(component, out)
 
     def _analyze_with_retries(
         self, analyze_command: str, progress_name: str

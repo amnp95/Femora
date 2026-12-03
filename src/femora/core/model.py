@@ -296,6 +296,35 @@ class Model:
 
         return _export_to_json(self, filename=filename, indent=indent)
 
+    def export(self, filename: str | None = None) -> bool:
+        """Export the model as a FemoraX model file.
+
+        The file is an HDF5 file that the FemoraX solver reads directly; it
+        holds the assembled model, its process and its recorders, with the
+        node and element tags of the Tcl export. Components that the model
+        file does not support yet raise ``NotImplementedError``; such models
+        run with OpenSees through
+        [export_to_tcl][femora.core.model.Model.export_to_tcl].
+
+        Args:
+            filename: The filename to export to. If None, uses
+                ``<model_path>/<model_name>.femorax.h5``.
+
+        Returns:
+            bool: True on success. Export and filesystem failures raise
+            exceptions rather than returning False, and leave no partial file.
+
+        Raises:
+            ValueError: If no filename is provided and model_name/model_path are
+                not set, if the mesh is not assembled, or if a component holds
+                values the model file cannot express.
+            NotImplementedError: If the model uses a component that the
+                model-file export does not support yet.
+        """
+        from femora.io.export_model import export_model as _export_model
+
+        return _export_model(self, filename=filename)
+
     def set_model_info(self, model_name: str | None = None, model_path: str | None = None) -> None:
         """
         Update model information

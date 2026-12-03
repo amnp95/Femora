@@ -9,9 +9,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import TYPE_CHECKING, Any, Dict
 
 from femora.core.material_base import Material
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class ElasticIsotropicMaterial(Material):
@@ -128,6 +131,15 @@ class ElasticIsotropicMaterial(Material):
             f"{self.material_type} ElasticIsotropic "
             f"{self._require_tag()} {p['E']} {p['nu']} {p['rho']}; # {self.user_name}"
         )
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this material into its group of a FemoraX model file.
+
+        Args:
+            out: Group ``/materials/nd/<tag>`` of the model file.
+        """
+        p = self.params
+        out.attributes(type="ElasticIsotropic", E=p["E"], nu=p["nu"], rho=p["rho"])
 
 
 __all__ = ["ElasticIsotropicMaterial"]

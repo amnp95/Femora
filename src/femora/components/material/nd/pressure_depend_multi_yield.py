@@ -9,9 +9,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import TYPE_CHECKING, Any, Dict, List
 
 from femora.core.material_base import Material
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class PressureDependMultiYieldMaterial(Material):
@@ -269,6 +272,31 @@ class PressureDependMultiYieldMaterial(Material):
 
         return " ".join(parts) + f"; # {self.user_name}"
 
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this material into its group of a FemoraX model file.
+
+        The attributes carry the Tcl argument names. With a negative
+        ``noYieldSurf`` the backbone pairs are written as the ``pairs``
+        dataset, one ``(gamma, Gs)`` row per surface.
+
+        Args:
+            out: Group ``/materials/nd/<tag>`` of the model file.
+        """
+        p = self.params
+        reals = (
+            "rho", "refShearModul", "refBulkModul", "frictionAng", "peakShearStra",
+            "refPress", "pressDependCoe", "PTAng", "contrac", "dilat1", "dilat2",
+            "liquefac1", "liquefac2", "liquefac3", "e", "cs1", "cs2", "cs3", "pa", "c",
+        )
+        out.attributes(
+            type="PressureDependMultiYield",
+            nd=int(p["nd"]),
+            noYieldSurf=int(p["noYieldSurf"]),
+            **{key: float(p[key]) for key in reals},
+        )
+        if p["noYieldSurf"] < 0:
+            out.dataset("pairs", p["pairs"], "float64")
+
     def updateMaterialStage(self, state: str) -> str:
         """Return Tcl that toggles elastic staging for staged analysis workflows.
 
@@ -287,6 +315,7 @@ class PressureDependMultiYieldMaterial(Material):
         if state.lower() == "plastic":
             return f"updateMaterialStage -material {self._require_tag()} -stage 1"
         return ""
+
 
 
 __all__ = ["PressureDependMultiYieldMaterial"]

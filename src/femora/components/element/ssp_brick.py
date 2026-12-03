@@ -5,10 +5,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import List
+from typing import TYPE_CHECKING, List
 
 from femora.core.element_base import Element
 from femora.core.material_base import Material
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class SSPbrickElement(Element):
@@ -123,6 +126,21 @@ class SSPbrickElement(Element):
             cmd += f" {self.b1}"
 
         return cmd
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this element definition into its group of a FemoraX model file.
+
+        The body force applies to every element of the definition; the
+        exporter writes the elements' tags and nodes.
+
+        Args:
+            out: Group ``/elements/<index>`` of the model file.
+        """
+        out.attributes(
+            type="SSPbrick",
+            material=self._material.tag,
+            body_force=[self.b1, self.b2, self.b3],
+        )
 
     @classmethod
     def _is_material_compatible(cls, material: Material) -> bool:

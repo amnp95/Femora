@@ -5,9 +5,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from femora.core.analysis.integrator import Integrator, StaticIntegrator, TransientIntegrator
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 #------------------------------------------------------
@@ -65,6 +68,20 @@ class LoadControlIntegrator(StaticIntegrator):
             The Tcl command string.
         """
         return f"integrator LoadControl {self.incr} {self.num_iter} {self.min_incr} {self.max_incr}"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this integrator on an analysis step of a FemoraX model file.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(
+            integrator="LoadControl",
+            load_increment=float(self.incr),
+            num_iter=int(self.num_iter),
+            min_increment=float(self.min_incr),
+            max_increment=float(self.max_incr),
+        )
     
 
 
@@ -333,6 +350,14 @@ class CentralDifferenceIntegrator(TransientIntegrator):
             The Tcl command string.
         """
         return "integrator CentralDifference"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this integrator on an analysis step of a FemoraX model file.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(integrator="CentralDifference")
     
 
 
@@ -388,6 +413,19 @@ class NewmarkIntegrator(TransientIntegrator):
             return f"integrator Newmark {self.gamma} {self.beta}"
         else:
             return f"integrator Newmark {self.gamma} {self.beta} -form {self.form}"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this integrator on an analysis step of a FemoraX model file.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(
+            integrator="Newmark",
+            gamma=float(self.gamma),
+            beta=float(self.beta),
+            newmark_form=None if self.form == "D" else self.form,
+        )
     
 
 
@@ -580,6 +618,14 @@ class ExplicitDifferenceIntegrator(TransientIntegrator):
             The Tcl command string.
         """
         return "integrator ExplicitDifference"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this integrator on an analysis step of a FemoraX model file.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(integrator="ExplicitDifference")
     
 
 

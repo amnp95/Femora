@@ -8,9 +8,12 @@
 from __future__ import annotations
 
 import math
-from typing import Iterable, Optional
+from typing import TYPE_CHECKING, Iterable, Optional
 
 from femora.core.damping_base import Damping
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 def _coerce_float(value, field: str) -> float:
@@ -161,6 +164,22 @@ class RayleighDamping(Damping):
         return (
             f"# damping rayleigh {self.tag} {self.alphaM} {self.betaK} "
             f"{self.betaKInit} {self.betaKComm} (normal rayleigh damping)"
+        )
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write the Rayleigh coefficients into a region's group of a FemoraX model file.
+
+        The exporter adds the region's elements. Frequency Rayleigh damping is
+        written through this method with its computed coefficients.
+
+        Args:
+            out: Group ``/damping/rayleigh/<index>`` of the model file.
+        """
+        out.attributes(
+            alphaM=float(self.alphaM),
+            betaK=float(self.betaK),
+            betaKinit=float(self.betaKInit),
+            betaKcomm=float(self.betaKComm),
         )
 
     @staticmethod

@@ -5,9 +5,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from femora.core.analysis.constraint_handler import ConstraintHandler
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class PlainConstraintHandler(ConstraintHandler):
@@ -45,6 +48,14 @@ class PlainConstraintHandler(ConstraintHandler):
             The Tcl command string.
         """
         return "constraints Plain"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this constraint handler on an analysis step of a FemoraX model file.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(constraint_handler="Plain")
     
 
 
@@ -83,6 +94,14 @@ class TransformationConstraintHandler(ConstraintHandler):
             The Tcl command string.
         """
         return "constraints Transformation"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this constraint handler on an analysis step of a FemoraX model file.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(constraint_handler="Transformation")
     
 
 

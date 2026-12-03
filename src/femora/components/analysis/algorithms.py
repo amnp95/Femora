@@ -5,7 +5,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
+from typing import TYPE_CHECKING
+
 from femora.core.analysis.algorithm import Algorithm
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class LinearAlgorithm(Algorithm):
@@ -54,6 +59,22 @@ class LinearAlgorithm(Algorithm):
         if self.factor_once:
             cmd += " -factorOnce"
         return cmd
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this algorithm on an analysis step of a FemoraX model file.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+
+        Raises:
+            ValueError: If ``initial`` or ``factor_once`` is set, which the
+                model file cannot express.
+        """
+        if self.initial or self.factor_once:
+            raise ValueError(
+                "Linear algorithm: -initial and -factorOnce cannot be expressed in a FemoraX model file"
+            )
+        out.attributes(algorithm="Linear")
     
 
 
@@ -112,6 +133,23 @@ class NewtonAlgorithm(Algorithm):
         if self.initial_then_current:
             cmd += " -initialThenCurrent"
         return cmd
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this algorithm on an analysis step of a FemoraX model file.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+
+        Raises:
+            ValueError: If ``initial`` or ``initial_then_current`` is set,
+                which the model file cannot express.
+        """
+        if self.initial or self.initial_then_current:
+            raise ValueError(
+                "Newton algorithm: -initial and -initialThenCurrent cannot be expressed in a "
+                "FemoraX model file"
+            )
+        out.attributes(algorithm="Newton")
     
 
 
@@ -162,6 +200,18 @@ class ModifiedNewtonAlgorithm(Algorithm):
         if self.factor_once:
             cmd += " -factoronce"
         return cmd
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this algorithm on an analysis step of a FemoraX model file.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(
+            algorithm="ModifiedNewton",
+            modified_newton_initial=True if self.initial else None,
+            modified_newton_factor_once=True if self.factor_once else None,
+        )
     
 
 

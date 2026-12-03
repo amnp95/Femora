@@ -5,7 +5,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
+from typing import TYPE_CHECKING
+
 from femora.core.analysis.test import Test
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class NormUnbalanceTest(Test):
@@ -63,6 +68,30 @@ class NormUnbalanceTest(Test):
         """
         return f"test NormUnbalance {self.tol} {self.max_iter} {self.print_flag} {self.norm_type}"
 
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this convergence test on an analysis step of a FemoraX model file.
+
+        The print flag is not written: FemoraX reports its iterations in its
+        own run summary.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+
+        Raises:
+            ValueError: If the norm type is not 2, which the model file
+                cannot express.
+        """
+        if self.norm_type != 2:
+            raise ValueError(
+                f"NormUnbalance test: norm type {self.norm_type} cannot be expressed in a FemoraX "
+                "model file; only the 2-norm"
+            )
+        out.attributes(
+            test_type="NormUnbalance",
+            test_tol=float(self.tol),
+            test_max_iter=int(self.max_iter),
+        )
+
 
 class NormDispIncrTest(Test):
     """Norm displacement increment convergence test.
@@ -119,6 +148,30 @@ class NormDispIncrTest(Test):
         """
         return f"test NormDispIncr {self.tol} {self.max_iter} {self.print_flag} {self.norm_type}"
 
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this convergence test on an analysis step of a FemoraX model file.
+
+        The print flag is not written: FemoraX reports its iterations in its
+        own run summary.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+
+        Raises:
+            ValueError: If the norm type is not 2, which the model file
+                cannot express.
+        """
+        if self.norm_type != 2:
+            raise ValueError(
+                f"NormDispIncr test: norm type {self.norm_type} cannot be expressed in a FemoraX "
+                "model file; only the 2-norm"
+            )
+        out.attributes(
+            test_type="NormDispIncr",
+            test_tol=float(self.tol),
+            test_max_iter=int(self.max_iter),
+        )
+
 
 class EnergyIncrTest(Test):
     """Energy increment convergence test.
@@ -170,6 +223,21 @@ class EnergyIncrTest(Test):
             The Tcl command string.
         """
         return f"test EnergyIncr {self.tol} {self.max_iter} {self.print_flag}"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this convergence test on an analysis step of a FemoraX model file.
+
+        The print flag is not written: FemoraX reports its iterations in its
+        own run summary.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(
+            test_type="EnergyIncr",
+            test_tol=float(self.tol),
+            test_max_iter=int(self.max_iter),
+        )
 
 
 class RelativeNormUnbalanceTest(Test):

@@ -5,7 +5,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import List
+from typing import List, Tuple
+
+import numpy as np
 
 from femora.core.constraint_base import SPConstraint
 
@@ -23,6 +25,41 @@ __all__ = [
     "FixMacroZ_max",
     "FixMacroZ_min",
 ]
+
+
+def _fixed_at(
+    axis: int,
+    value: float,
+    flags: List[int],
+    tol: float,
+    node_tags: np.ndarray,
+    coordinates: np.ndarray,
+    ndf: np.ndarray,
+) -> List[Tuple[int, int]]:
+    """Return the DOFs fixed on every node near a coordinate plane.
+
+    The rule is the one of OpenSees ``fixX``, ``fixY`` and ``fixZ``: a node is
+    fixed when ``abs(coordinate - value) <= tol``, in each DOF whose flag is 1
+    and which the node has.
+
+    Args:
+        axis: Coordinate index, 0 for x, 1 for y and 2 for z.
+        value: Coordinate of the plane.
+        flags: Fixity flags in DOF order, 1 for a fixed DOF.
+        tol: Coordinate tolerance.
+        node_tags: Node tag of every mesh point.
+        coordinates: Coordinates of every mesh point.
+        ndf: Number of DOFs of every mesh point.
+
+    Returns:
+        list[tuple[int, int]]: ``(node tag, DOF)`` pairs, DOFs 1-based.
+    """
+    rows = []
+    for point in np.flatnonzero(np.abs(coordinates[:, axis] - value) <= tol):
+        for dof, flag in enumerate(flags, start=1):
+            if flag == 1 and dof <= ndf[point]:
+                rows.append((int(node_tags[point]), dof))
+    return rows
 
 
 class FixConstraint(SPConstraint):
@@ -74,6 +111,22 @@ class FixConstraint(SPConstraint):
             The OpenSees fix command string.
         """
         return f"fix {self.node_tag} {' '.join(map(str, self.dofs))};"
+
+    def fixed_dofs(
+        self, node_tags: np.ndarray, coordinates: np.ndarray, ndf: np.ndarray
+    ) -> List[Tuple[int, int]]:
+        """Return the DOFs this constraint fixes, as rows of a FemoraX model file.
+
+        Args:
+            node_tags: Node tag of every mesh point; unused, the node is named.
+            coordinates: Coordinates of every mesh point; unused.
+            ndf: Number of DOFs of every mesh point; unused.
+
+        Returns:
+            list[tuple[int, int]]: ``(node tag, DOF)`` pairs, DOFs 1-based.
+        """
+        node = int(self.node_tag)
+        return [(node, dof) for dof, flag in enumerate(self.dofs, start=1) if flag == 1]
 
 
 class FixXConstraint(SPConstraint):
@@ -128,6 +181,21 @@ class FixXConstraint(SPConstraint):
         """
         return f"fixX {self.xCoordinate} {' '.join(map(str, self.dofs))} -tol {self.tol};"
 
+    def fixed_dofs(
+        self, node_tags: np.ndarray, coordinates: np.ndarray, ndf: np.ndarray
+    ) -> List[Tuple[int, int]]:
+        """Return the DOFs fixed on the nodes of this x plane, as model-file rows.
+
+        Args:
+            node_tags: Node tag of every mesh point.
+            coordinates: Coordinates of every mesh point.
+            ndf: Number of DOFs of every mesh point.
+
+        Returns:
+            list[tuple[int, int]]: ``(node tag, DOF)`` pairs, DOFs 1-based.
+        """
+        return _fixed_at(0, self.xCoordinate, self.dofs, self.tol, node_tags, coordinates, ndf)
+
 
 class FixYConstraint(SPConstraint):
     """Coordinate-based boundary constraint along a constant Y plane.
@@ -180,6 +248,21 @@ class FixYConstraint(SPConstraint):
             The OpenSees fixY command string.
         """
         return f"fixY {self.yCoordinate} {' '.join(map(str, self.dofs))} -tol {self.tol};"
+
+    def fixed_dofs(
+        self, node_tags: np.ndarray, coordinates: np.ndarray, ndf: np.ndarray
+    ) -> List[Tuple[int, int]]:
+        """Return the DOFs fixed on the nodes of this y plane, as model-file rows.
+
+        Args:
+            node_tags: Node tag of every mesh point.
+            coordinates: Coordinates of every mesh point.
+            ndf: Number of DOFs of every mesh point.
+
+        Returns:
+            list[tuple[int, int]]: ``(node tag, DOF)`` pairs, DOFs 1-based.
+        """
+        return _fixed_at(1, self.yCoordinate, self.dofs, self.tol, node_tags, coordinates, ndf)
 
 
 class FixZConstraint(SPConstraint):
@@ -234,6 +317,21 @@ class FixZConstraint(SPConstraint):
         """
         return f"fixZ {self.zCoordinate} {' '.join(map(str, self.dofs))} -tol {self.tol};"
 
+    def fixed_dofs(
+        self, node_tags: np.ndarray, coordinates: np.ndarray, ndf: np.ndarray
+    ) -> List[Tuple[int, int]]:
+        """Return the DOFs fixed on the nodes of this z plane, as model-file rows.
+
+        Args:
+            node_tags: Node tag of every mesh point.
+            coordinates: Coordinates of every mesh point.
+            ndf: Number of DOFs of every mesh point.
+
+        Returns:
+            list[tuple[int, int]]: ``(node tag, DOF)`` pairs, DOFs 1-based.
+        """
+        return _fixed_at(2, self.zCoordinate, self.dofs, self.tol, node_tags, coordinates, ndf)
+
 
 class FixMacroX_max(SPConstraint):
     """Boundary constraint at the maximum X-coordinate macro boundary.
@@ -283,6 +381,22 @@ class FixMacroX_max(SPConstraint):
             The OpenSees fixX maximum boundary command string.
         """
         return f"fixX $X_MAX {' '.join(map(str, self.dofs))} -tol {self.tol};"
+
+    def fixed_dofs(
+        self, node_tags: np.ndarray, coordinates: np.ndarray, ndf: np.ndarray
+    ) -> List[Tuple[int, int]]:
+        """Return the DOFs fixed on the nodes at the model's largest x, as model-file rows.
+
+        Args:
+            node_tags: Node tag of every mesh point.
+            coordinates: Coordinates of every mesh point.
+            ndf: Number of DOFs of every mesh point.
+
+        Returns:
+            list[tuple[int, int]]: ``(node tag, DOF)`` pairs, DOFs 1-based.
+        """
+        value = coordinates[:, 0].max()
+        return _fixed_at(0, value, self.dofs, self.tol, node_tags, coordinates, ndf)
 
 
 class FixMacroY_max(SPConstraint):
@@ -334,6 +448,22 @@ class FixMacroY_max(SPConstraint):
         """
         return f"fixY $Y_MAX {' '.join(map(str, self.dofs))} -tol {self.tol};"
 
+    def fixed_dofs(
+        self, node_tags: np.ndarray, coordinates: np.ndarray, ndf: np.ndarray
+    ) -> List[Tuple[int, int]]:
+        """Return the DOFs fixed on the nodes at the model's largest y, as model-file rows.
+
+        Args:
+            node_tags: Node tag of every mesh point.
+            coordinates: Coordinates of every mesh point.
+            ndf: Number of DOFs of every mesh point.
+
+        Returns:
+            list[tuple[int, int]]: ``(node tag, DOF)`` pairs, DOFs 1-based.
+        """
+        value = coordinates[:, 1].max()
+        return _fixed_at(1, value, self.dofs, self.tol, node_tags, coordinates, ndf)
+
 
 class FixMacroZ_max(SPConstraint):
     """Boundary constraint at the maximum Z-coordinate macro boundary.
@@ -383,6 +513,22 @@ class FixMacroZ_max(SPConstraint):
             The OpenSees fixZ maximum boundary command string.
         """
         return f"fixZ $Z_MAX {' '.join(map(str, self.dofs))} -tol {self.tol};"
+
+    def fixed_dofs(
+        self, node_tags: np.ndarray, coordinates: np.ndarray, ndf: np.ndarray
+    ) -> List[Tuple[int, int]]:
+        """Return the DOFs fixed on the nodes at the model's largest z, as model-file rows.
+
+        Args:
+            node_tags: Node tag of every mesh point.
+            coordinates: Coordinates of every mesh point.
+            ndf: Number of DOFs of every mesh point.
+
+        Returns:
+            list[tuple[int, int]]: ``(node tag, DOF)`` pairs, DOFs 1-based.
+        """
+        value = coordinates[:, 2].max()
+        return _fixed_at(2, value, self.dofs, self.tol, node_tags, coordinates, ndf)
 
 
 class FixMacroX_min(SPConstraint):
@@ -434,6 +580,22 @@ class FixMacroX_min(SPConstraint):
         """
         return f"fixX $X_MIN {' '.join(map(str, self.dofs))} -tol {self.tol};"
 
+    def fixed_dofs(
+        self, node_tags: np.ndarray, coordinates: np.ndarray, ndf: np.ndarray
+    ) -> List[Tuple[int, int]]:
+        """Return the DOFs fixed on the nodes at the model's smallest x, as model-file rows.
+
+        Args:
+            node_tags: Node tag of every mesh point.
+            coordinates: Coordinates of every mesh point.
+            ndf: Number of DOFs of every mesh point.
+
+        Returns:
+            list[tuple[int, int]]: ``(node tag, DOF)`` pairs, DOFs 1-based.
+        """
+        value = coordinates[:, 0].min()
+        return _fixed_at(0, value, self.dofs, self.tol, node_tags, coordinates, ndf)
+
 
 class FixMacroY_min(SPConstraint):
     """Boundary constraint at the minimum Y-coordinate macro boundary.
@@ -483,6 +645,22 @@ class FixMacroY_min(SPConstraint):
             The OpenSees fixY minimum boundary command string.
         """
         return f"fixY $Y_MIN {' '.join(map(str, self.dofs))} -tol {self.tol};"
+
+    def fixed_dofs(
+        self, node_tags: np.ndarray, coordinates: np.ndarray, ndf: np.ndarray
+    ) -> List[Tuple[int, int]]:
+        """Return the DOFs fixed on the nodes at the model's smallest y, as model-file rows.
+
+        Args:
+            node_tags: Node tag of every mesh point.
+            coordinates: Coordinates of every mesh point.
+            ndf: Number of DOFs of every mesh point.
+
+        Returns:
+            list[tuple[int, int]]: ``(node tag, DOF)`` pairs, DOFs 1-based.
+        """
+        value = coordinates[:, 1].min()
+        return _fixed_at(1, value, self.dofs, self.tol, node_tags, coordinates, ndf)
 
 
 class FixMacroZ_min(SPConstraint):
@@ -539,3 +717,19 @@ class FixMacroZ_min(SPConstraint):
             The OpenSees fixZ minimum boundary command string.
         """
         return f"fixZ $Z_MIN {' '.join(map(str, self.dofs))} -tol {self.tol};"
+
+    def fixed_dofs(
+        self, node_tags: np.ndarray, coordinates: np.ndarray, ndf: np.ndarray
+    ) -> List[Tuple[int, int]]:
+        """Return the DOFs fixed on the nodes at the model's smallest z, as model-file rows.
+
+        Args:
+            node_tags: Node tag of every mesh point.
+            coordinates: Coordinates of every mesh point.
+            ndf: Number of DOFs of every mesh point.
+
+        Returns:
+            list[tuple[int, int]]: ``(node tag, DOF)`` pairs, DOFs 1-based.
+        """
+        value = coordinates[:, 2].min()
+        return _fixed_at(2, value, self.dofs, self.tol, node_tags, coordinates, ndf)

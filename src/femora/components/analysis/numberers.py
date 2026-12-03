@@ -5,7 +5,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
+from typing import TYPE_CHECKING
+
 from femora.core.analysis.numberer import Numberer
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class PlainNumberer(Numberer):
@@ -43,6 +48,16 @@ class PlainNumberer(Numberer):
         """
         return "numberer Plain"
 
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this numberer's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and numbers its own equations.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(numberer="Plain")
+
 
 class RCMNumberer(Numberer):
     """Reverse Cuthill-McKee (RCM) degree-of-freedom numberer.
@@ -78,6 +93,16 @@ class RCMNumberer(Numberer):
             The Tcl command string.
         """
         return "numberer RCM"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this numberer's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and numbers its own equations.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(numberer="RCM")
 
 
 class AMDNumberer(Numberer):
@@ -115,6 +140,16 @@ class AMDNumberer(Numberer):
         """
         return "numberer AMD"
 
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this numberer's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and numbers its own equations.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(numberer="AMD")
+
 
 class ParallelRCMNumberer(Numberer):
     """Parallel Reverse Cuthill-McKee degree-of-freedom numberer.
@@ -151,6 +186,16 @@ class ParallelRCMNumberer(Numberer):
         """
         return "numberer ParallelRCM"
 
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this numberer's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and numbers its own equations.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(numberer="ParallelRCM")
+
 
 class ParallelPlainNumberer(Numberer):
     """Parallel plain numbering (``numberer ParallelPlain``)."""
@@ -160,6 +205,16 @@ class ParallelPlainNumberer(Numberer):
 
     def to_tcl(self) -> str:
         return "numberer ParallelPlain"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this numberer's name on an analysis step of a FemoraX model file.
+
+        FemoraX records the name and numbers its own equations.
+
+        Args:
+            out: Group ``/process/<index>`` of the analysis step.
+        """
+        out.attributes(numberer="ParallelPlain")
 
 
 Numberer.register_numberer("plain", PlainNumberer)

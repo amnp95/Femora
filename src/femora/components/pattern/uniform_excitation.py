@@ -7,8 +7,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from femora.core.pattern_base import Pattern
 from femora.core.time_series_base import TimeSeries
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class UniformExcitation(Pattern):
@@ -97,3 +102,17 @@ class UniformExcitation(Pattern):
         if self.factor != 1.0:
             cmd += f" -fact {self.factor}"
         return cmd
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this pattern into its group of a FemoraX model file.
+
+        Args:
+            out: Group ``/patterns/<tag>`` of the model file.
+        """
+        out.attributes(
+            type="UniformExcitation",
+            dof=self.dof,
+            accel=self.time_series.tag,
+            vel0=self.vel0 if self.vel0 != 0.0 else None,
+            factor=self.factor if self.factor != 1.0 else None,
+        )

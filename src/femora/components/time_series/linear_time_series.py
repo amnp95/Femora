@@ -7,8 +7,13 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from femora.components.time_series._helpers import as_float
 from femora.core.time_series_base import TimeSeries
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class LinearTimeSeries(TimeSeries):
@@ -62,3 +67,11 @@ class LinearTimeSeries(TimeSeries):
             ValueError: If this time series has not been added to a manager.
         """
         return f"timeSeries Linear {self._require_tag()} -factor {self.factor}"
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this time series into its group of a FemoraX model file.
+
+        Args:
+            out: Group ``/time_series/<tag>`` of the model file.
+        """
+        out.attributes(type="Linear", factor=self.factor)

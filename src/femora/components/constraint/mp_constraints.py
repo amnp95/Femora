@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import List
+from typing import List, Tuple
 
 from femora.core.constraint_base import MPConstraint
 
@@ -67,6 +67,22 @@ class EqualDOF(MPConstraint):
             dofs_str = " ".join(str(dof) for dof in self.dofs)
             tcl_str += f"equalDOF {self.master_node} {slave} {dofs_str}"
         return tcl_str
+
+    def tied_dofs(self) -> List[Tuple[int, int, int]]:
+        """Return the tied DOFs as rows of a FemoraX model file.
+
+        Each constrained node gives one row per DOF in the list, so every
+        ``(retained, constrained)`` pair is one OpenSees ``equalDOF`` command.
+
+        Returns:
+            list[tuple[int, int, int]]: ``(retained node, constrained node,
+            DOF)`` rows, DOFs 1-based.
+        """
+        return [
+            (int(self.master_node), int(slave), int(dof))
+            for slave in self.slave_nodes
+            for dof in self.dofs
+        ]
 
 
 class RigidLink(MPConstraint):

@@ -7,10 +7,14 @@
 
 from __future__ import annotations
 
-from typing import Optional, Sequence, Union
+from pathlib import Path
+from typing import TYPE_CHECKING, List, Optional, Sequence, Union
 
 from femora.components.time_series._helpers import as_bool, as_float, parse_float_list
 from femora.core.time_series_base import TimeSeries
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class PathTimeSeries(TimeSeries):
@@ -137,3 +141,56 @@ class PathTimeSeries(TimeSeries):
         if self.startTime != 0.0:
             cmd += f" -startTime {self.startTime}"
         return cmd
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this time series into its group of a FemoraX model file.
+
+        Values and times are stored in the model file, including those that
+        come from ``filePath`` and ``fileTime``, so the model file does not
+        depend on those files.
+
+        Args:
+            out: Group ``/time_series/<tag>`` of the model file.
+
+        Raises:
+            ValueError: If ``startTime`` is not zero, which the model file
+                cannot express.
+            OSError: If a value or time file cannot be read.
+        """
+        if self.startTime != 0.0:
+            raise ValueError(
+                f"Path time series {self.tag}: startTime {self.startTime} cannot be expressed "
+                "in a FemoraX model file"
+            )
+        values = self.values if self.filePath is None else _read_numbers(self.filePath)
+        out.attributes(
+            type="Path",
+            factor=self.factor,
+            dt=self.dt,
+            use_last=True if self.useLast else None,
+            prepend_zero=True if self.prependZero else None,
+        )
+        if self.dt is None:
+            times = self.time if self.fileTime is None else _read_numbers(self.fileTime)
+            out.dataset("time", times, "float64")
+        out.dataset("values", values, "float64")
+
+
+def _read_numbers(file_path: str) -> List[float]:
+    """Read the whitespace-separated numbers of a value or time file.
+
+    The file is read as OpenSees reads ``-filePath`` and ``-fileTime``: every
+    number in order, whatever the number of numbers per line. A relative path
+    is resolved against the current working directory.
+
+    Args:
+        file_path: Path of the file.
+
+    Returns:
+        list[float]: The numbers in the file.
+
+    Raises:
+        OSError: If the file cannot be read.
+        ValueError: If the file holds text that is not a number.
+    """
+    return [float(token) for token in Path(file_path).read_text(encoding="utf-8").split()]
