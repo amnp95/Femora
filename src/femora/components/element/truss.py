@@ -5,10 +5,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import List, Union
+from typing import TYPE_CHECKING, List, Union
 
 from femora.core.element_base import Element
 from femora.core.section_base import Section
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class TrussElement(Element):
@@ -162,6 +165,31 @@ class TrussElement(Element):
         if self.doRayleigh != 0:
             cmd.extend(["-doRayleigh", str(self.doRayleigh)])
         return " ".join(cmd)
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this element definition into its group of a FemoraX model file.
+
+        The options are written as in the Tcl command: a nonzero ``rho``, and
+        ``cMass`` and ``doRayleigh`` when set.
+
+        Args:
+            out: Group ``/elements/<index>`` of the model file.
+
+        Raises:
+            ValueError: If the element has 2 DOFs per node; FemoraX models
+                are 3D.
+        """
+        if self._ndof == 2:
+            raise ValueError(
+                "TrussElement with 2 DOFs per node cannot be exported; FemoraX models are 3D"
+            )
+        out.attributes(
+            type="trussSection",
+            section=self._section.tag,
+            rho=self.rho if self.rho != 0.0 else None,
+            consistent_mass=True if self.cMass else None,
+            do_rayleigh=True if self.doRayleigh else None,
+        )
 
     def get_mass_per_length(self) -> float:
         """Return the mass per unit length assigned to this truss element.

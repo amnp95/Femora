@@ -5,10 +5,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from femora.core.material_base import Material
 from femora.core.section_base import Section
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class ElasticSection(Section):
@@ -138,6 +141,22 @@ class ElasticSection(Section):
             values.append(self.J)
         params_str = " ".join(str(value) for value in values)
         return f"section Elastic {self._require_tag()} {params_str}; # {self.user_name}"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this section into its group of a FemoraX model file.
+
+        Args:
+            out: Group ``/sections/<tag>`` of the model file.
+
+        Raises:
+            ValueError: If ``Iy``, ``G`` or ``J`` is not set; FemoraX models
+                are 3D and need all six constants.
+        """
+        if self.Iy is None or self.G is None or self.J is None:
+            raise ValueError(
+                f"Elastic section '{self.user_name}' needs Iy, G and J in a 3D FemoraX model file"
+            )
+        out.attributes(type="Elastic", E=self.E, A=self.A, Iz=self.Iz, Iy=self.Iy, G=self.G, J=self.J)
 
     def get_materials(self) -> list[Material]:
         """Return materials used by this section.

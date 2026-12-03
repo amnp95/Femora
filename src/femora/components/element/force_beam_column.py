@@ -5,11 +5,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import List, Union
+from typing import TYPE_CHECKING, List, Union
 
 from femora.core.element_base import Element
 from femora.core.section_base import Section
 from femora.core.transformation_base import GeometricTransformation
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class ForceBeamColumnElement(Element):
@@ -211,6 +214,35 @@ class ForceBeamColumnElement(Element):
         cmd_parts.extend(["-iter", str(self.maxIters), str(self.tol)])
 
         return " ".join(cmd_parts)
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this element definition into its group of a FemoraX model file.
+
+        A nonzero mass density is written as the mass per length, OpenSees'
+        ``-mass``, and the element iteration's limit and tolerance as its
+        ``-iter`` option; the exporter writes the elements' tags and nodes.
+
+        Args:
+            out: Group ``/elements/<index>`` of the model file.
+
+        Raises:
+            ValueError: If the element has 3 DOFs per node; FemoraX models
+                are 3D.
+        """
+        if self._ndof != 6:
+            raise ValueError(
+                f"ForceBeamColumnElement with {self._ndof} DOFs per node cannot be exported; FemoraX "
+                "models are 3D and need 6 DOFs per node"
+            )
+        out.attributes(
+            type="forceBeamColumn",
+            section=self._section.tag,
+            transformation=self._transformation.tag,
+            integration_points=self.numIntgrPts,
+            mass_per_length=self.massDens if self.massDens != 0.0 else None,
+            max_iterations=self.maxIters,
+            tolerance=self.tol,
+        )
 
     def get_mass_per_length(self) -> float:
         """Return the mass density per unit length.

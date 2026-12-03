@@ -5,9 +5,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import List, Tuple
+from typing import TYPE_CHECKING, List, Tuple
 
 from femora.core.constraint_base import MPConstraint
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class EqualDOF(MPConstraint):
@@ -146,6 +149,19 @@ class RigidLink(MPConstraint):
             tcl_str += f"rigidLink {self.type} {self.master_node} {slave}"
         return tcl_str
 
+    def linked_nodes(self) -> List[Tuple[int, int, int]]:
+        """Return the links as rows of a FemoraX model file.
+
+        Each constrained node gives one row, so every row is one OpenSees
+        ``rigidLink`` command.
+
+        Returns:
+            list[tuple[int, int, int]]: ``(retained node, constrained node,
+            type)`` rows; the type is 1 for ``'beam'`` and 2 for ``'bar'``.
+        """
+        code = 1 if self.type == "beam" else 2
+        return [(int(self.master_node), int(slave), code) for slave in self.slave_nodes]
+
 
 class RigidDiaphragm(MPConstraint):
     """Multi-point rigid diaphragm kinematic constraint.
@@ -199,6 +215,16 @@ class RigidDiaphragm(MPConstraint):
         """
         slaves_str = " ".join(str(node) for node in self.slave_nodes)
         return f"rigidDiaphragm {self.direction} {self.master_node} {slaves_str}"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this diaphragm into its group of a FemoraX model file.
+
+        Args:
+            out: Group ``/constraints/mp/rigid_diaphragm/<index>`` of the model
+                file.
+        """
+        out.attributes(perp=int(self.direction), master=int(self.master_node))
+        out.dataset("slaves", [int(node) for node in self.slave_nodes], "int32")
 
 
 __all__ = ["MPConstraint", "EqualDOF", "RigidLink", "RigidDiaphragm"]

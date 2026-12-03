@@ -7,9 +7,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from femora.core.load_base import Load
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 def _require_numeric(name: str, value: Any) -> float:
@@ -232,6 +235,28 @@ class ElementLoad(Load):
         if pid is not None:
             return f"if {{$pid == {pid}}} {{ {cmd} }}"
         return cmd
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this load into its group of a FemoraX model file.
+
+        The loaded elements are written as tags, a range or a mask expanded.
+        Optional components that were not given are omitted; the model file
+        takes them as zero. The partition ID is not used: a model file holds
+        the whole model.
+
+        Args:
+            out: Group ``/patterns/<tag>/element_loads/<index>`` of the model
+                file.
+        """
+        if self.element_mask is not None:
+            tags = [int(tag) for tag in self.element_mask.to_tags()]
+        elif self.ele_tags is not None:
+            tags = list(self.ele_tags)
+        else:
+            start, end = self.ele_range
+            tags = list(range(start, end + 1))
+        out.attributes(type=self.kind, **self.params)
+        out.dataset("elements", tags, "int32")
 
 
 __all__ = ["ElementLoad"]

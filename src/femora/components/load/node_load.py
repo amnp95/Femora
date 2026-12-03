@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Tuple
 
 from femora.core.load_base import Load
 
@@ -193,6 +193,36 @@ class NodeLoad(Load):
         values_str = " ".join(str(v) for v in self.values)
         cmd = f"load {self.node_tag} {values_str}"
         return wrap_with_pid_for_node(int(self.node_tag) if self.node_tag is not None else 0, cmd)
+
+    def loaded_dofs(self) -> List[Tuple[int, int, float]]:
+        """Return the load as rows of a FemoraX model file.
+
+        A load on a node mask gives every selected node the values the Tcl
+        export writes for it, cut to the node's number of DOFs. Partition IDs
+        are not used: a model file holds the whole model.
+
+        Returns:
+            list[tuple[int, int, float]]: ``(node, DOF, value)`` rows, one per
+            nonzero component, DOFs 1-based.
+        """
+        from femora.components.element.ghost_node import GhostNodeElement
+
+        if self.node_mask is None:
+            loads = [(int(self.node_tag), list(self.values))]
+        else:
+            mesh = self.node_mask._mesh
+            loads = []
+            for nid, node_tag in zip(self.node_mask.to_list(), self.node_mask.to_tags()):
+                ndf = GhostNodeElement.resolve_ndf(
+                    int(mesh.node_ndf[nid]) if hasattr(mesh, "node_ndf") else len(self.values)
+                )
+                loads.append((int(node_tag), list(self.values)[:ndf]))
+        return [
+            (node, dof, float(value))
+            for node, values in loads
+            for dof, value in enumerate(values, start=1)
+            if value != 0.0
+        ]
 
 
 __all__ = ["NodeLoad"]

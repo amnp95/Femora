@@ -18,8 +18,12 @@ managed by a `femora.core.transformation_manager.TransformationManager`.
 from __future__ import annotations
 
 import math
+from typing import TYPE_CHECKING
 
 from femora.core.transformation_base import GeometricTransformation
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class GeometricTransformation2D(GeometricTransformation):
@@ -212,6 +216,25 @@ class GeometricTransformation3D(GeometricTransformation):
         if self.description != "":
             cmd += f"; # {self.description}"
         return cmd
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this transformation into its group of a FemoraX model file.
+
+        Joint offsets are written only when one is nonzero, as in the Tcl
+        command.
+
+        Args:
+            out: Group ``/transformations/<tag>`` of the model file.
+        """
+        out.attributes(
+            type=self.transformation_type,
+            vecxz=[self.vecxz_x, self.vecxz_y, self.vecxz_z],
+        )
+        if self.has_joint_offsets():
+            out.attributes(
+                joint_offset_i=[self.d_xi, self.d_yi, self.d_zi],
+                joint_offset_j=[self.d_xj, self.d_yj, self.d_zj],
+            )
 
 
 __all__ = [

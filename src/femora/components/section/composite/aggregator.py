@@ -5,10 +5,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import Dict, Optional, Union
+from typing import TYPE_CHECKING, Dict, Optional, Union
 
 from femora.core.material_base import Material
 from femora.core.section_base import Section
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class AggregatorSection(Section):
@@ -128,6 +131,30 @@ class AggregatorSection(Section):
         if self.base_section:
             tcl_cmd += f" -section {self.base_section.tag}"
         return f"{tcl_cmd}; # {self.user_name}"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this section into its group of a FemoraX model file.
+
+        The added materials are written in the order of the Tcl command, each
+        with its response as OpenSees numbers it (1 ``Mz``, 2 ``P``, 3 ``Vy``,
+        4 ``My``, 5 ``Vz``, 6 ``T``).
+
+        Args:
+            out: Group ``/sections/<tag>`` of the model file.
+
+        Raises:
+            ValueError: If no base section is set; the model file adds
+                responses to a base section only.
+        """
+        if self.base_section is None:
+            raise ValueError(
+                f"Aggregator section '{self.user_name}' has no base section, which a FemoraX "
+                "model file needs"
+            )
+        codes = {"Mz": 1, "P": 2, "Vy": 3, "My": 4, "Vz": 5, "T": 6}
+        out.attributes(type="Aggregator", section=self.base_section.tag)
+        out.dataset("materials", [material.tag for material in self.materials.values()], "int32")
+        out.dataset("responses", [codes[code] for code in self.materials], "int32")
 
     def get_materials(self) -> list[Material]:
         """Return all materials used by this section and its base section.

@@ -14,7 +14,9 @@ from typing import TYPE_CHECKING, Any, List
 
 import numpy as np
 
+from femora.components.actions.action import RemoveRecordersAction
 from femora.components.analysis.analysis import Analysis
+from femora.components.constraint.mp_constraints import EqualDOF, RigidDiaphragm, RigidLink
 from femora.components.damping.dampings import RayleighDamping
 from femora.components.element.ghost_node import GhostNodeElement
 from femora.core.action_base import Action
@@ -77,8 +79,8 @@ def _write_model(model: "Model", out: ModelFile) -> None:
         out: Root group of the model file.
 
     Raises:
-        NotImplementedError: If the model holds interfaces, sections or
-            transformations, or another component without a model-file export.
+        NotImplementedError: If the model holds interfaces, or another
+            component without a model-file export.
     """
     mesh = model.assembled_mesh
     node_tags = np.arange(model.get_start_node_tag(), model.get_start_node_tag() + mesh.n_points)
@@ -104,13 +106,14 @@ def _write_model(model: "Model", out: ModelFile) -> None:
     nodes.dataset("coords", coordinates, "float64")
     nodes.dataset("ndf", ndf, "int32")
 
+    out.group("materials/nd")
     for tag, material in model.material.get_all().items():
         kind = "nd" if material.material_type == "nDMaterial" else "uniaxial"
         export_component(material, out.group(f"materials/{kind}/{tag}", femora_name=material.user_name))
     for transformation in model.transformation:
         export_component(transformation, out.group(f"transformations/{transformation.tag}"))
     for tag, section in model.section.get_all().items():
-        export_component(section, out.group(f"sections/{tag}"))
+        export_component(section, out.group(f"sections/{tag}", femora_name=section.user_name))
 
     _write_elements(model, out, node_tags, element_tags)
     _write_mass(mesh, out, node_tags, ndf)
@@ -137,6 +140,28 @@ def _node_dofs(mesh: Any) -> np.ndarray:
     return ndf
 
 
+def element_cells(model: "Model") -> np.ndarray:
+    """Return which cells of the assembled mesh are elements of the model file.
+
+    Ghost-node cells, such as those owning the floor-mass nodes of a building,
+    hold nodes but are not elements: they use up element tags, as in the Tcl
+    export, yet the model file has no elements of those tags.
+
+    Args:
+        model: Femora Model instance with an assembled mesh.
+
+    Returns:
+        np.ndarray: Boolean mask over the mesh cells, True for elements.
+    """
+    definitions = np.asarray(model.assembled_mesh.cell_data["ElementTag"])
+    ghosts = [
+        tag
+        for tag in np.unique(definitions)
+        if isinstance(model.element.get(int(tag)), GhostNodeElement)
+    ]
+    return ~np.isin(definitions, ghosts)
+
+
 def _generator() -> str:
     """Return the name and version of the program writing the file.
 
@@ -155,6 +180,8 @@ def _write_elements(
 ) -> None:
     """Write one ``/elements/<index>`` group per Femora element definition.
 
+    Ghost-node definitions write no group: their cells are not elements.
+
     Args:
         model: Femora Model instance with an assembled mesh.
         out: Root group of the model file.
@@ -169,7 +196,8 @@ def _write_elements(
     definitions = np.asarray(mesh.cell_data["ElementTag"])
     offsets = np.asarray(mesh.offset)
     connectivity = np.asarray(mesh.cell_connectivity)
-    for index, definition in enumerate(np.unique(definitions)):
+    elements = element_cells(model)
+    for index, definition in enumerate(np.unique(definitions[elements])):
         cells = np.flatnonzero(definitions == definition)
         sizes = offsets[cells + 1] - offsets[cells]
         if np.any(sizes != sizes[0]):
@@ -219,10 +247,13 @@ def _write_mass(mesh: Any, out: ModelFile, node_tags: np.ndarray, ndf: np.ndarra
 def _write_constraints(
     model: "Model", out: ModelFile, node_tags: np.ndarray, coordinates: np.ndarray, ndf: np.ndarray
 ) -> None:
-    """Write the fixed DOFs and the equal-DOF ties as constraint rows.
+    """Write the fixed DOFs and the multi-point constraints.
 
     A DOF fixed by several constraints is written once, as OpenSees keeps only
-    the first constraint on a DOF.
+    the first constraint on a DOF. Equal-DOF ties and rigid links are written
+    as rows, and each rigid diaphragm as a group
+    ``/constraints/mp/rigid_diaphragm/<index>``, in the order of the
+    constraints.
 
     Args:
         model: Femora Model instance with an assembled mesh.
@@ -247,22 +278,36 @@ def _write_constraints(
         group.dataset("dof", [row[1] for row in fixed], "int32")
 
     tied: List[tuple] = []
+    links: List[tuple] = []
+    diaphragms = 0
     for constraint in model.constraint.mp:
-        tied.extend(_constraint_rows(constraint, "tied_dofs"))
+        if isinstance(constraint, EqualDOF):
+            tied.extend(constraint.tied_dofs())
+        elif isinstance(constraint, RigidLink):
+            links.extend(constraint.linked_nodes())
+        elif isinstance(constraint, RigidDiaphragm):
+            constraint.export(out.group(f"constraints/mp/rigid_diaphragm/{diaphragms:06d}"))
+            diaphragms += 1
+        else:
+            raise unsupported(constraint)
     if tied:
         group = out.group("constraints/mp/equal_dof")
         group.dataset("retained", [row[0] for row in tied], "int32")
         group.dataset("constrained", [row[1] for row in tied], "int32")
         group.dataset("dof", [row[2] for row in tied], "int32")
+    if links:
+        group = out.group("constraints/mp/rigid_link")
+        group.dataset("master", [row[0] for row in links], "int32")
+        group.dataset("slave", [row[1] for row in links], "int32")
+        group.dataset("type", [row[2] for row in links], "int32")
 
 
 def _constraint_rows(constraint: Any, method: str, *args: Any) -> List[tuple]:
     """Return the model-file rows of one constraint.
 
     Args:
-        constraint: SP or MP constraint.
-        method: Name of the constraint's row method, ``"fixed_dofs"`` or
-            ``"tied_dofs"``.
+        constraint: SP constraint.
+        method: Name of the constraint's row method, ``"fixed_dofs"``.
         *args: Arguments passed to that method.
 
     Returns:
@@ -282,8 +327,8 @@ def _write_damping(model: "Model", out: ModelFile, element_tags: np.ndarray) -> 
 
     Rayleigh damping, frequency Rayleigh damping included, goes to
     ``/damping/rayleigh/<index>`` with the region's elements. A region without
-    damping, and the global region (which the Tcl export also leaves out),
-    write nothing.
+    damping or without elements (ghost-node cells are not elements), and the
+    global region (which the Tcl export also leaves out), write nothing.
 
     Args:
         model: Femora Model instance with an assembled mesh.
@@ -296,13 +341,15 @@ def _write_damping(model: "Model", out: ModelFile, element_tags: np.ndarray) -> 
             (``element_only``), or if its damping is not Rayleigh damping.
     """
     regions = np.asarray(model.assembled_mesh.cell_data["Region"])
+    elements = element_cells(model)
     count = 0
     for region_tag in np.unique(regions):
         region = model.region.get(int(region_tag))
         if region.get_type().lower() == "noderegion":
             raise ValueError(f"Region {region_tag} is of type NodeRegion, which is not supported yet")
         damping = region.damping
-        if damping is None or region.get_type() == "GlobalRegion":
+        members = element_tags[(regions == region_tag) & elements]
+        if damping is None or region.get_type() == "GlobalRegion" or not len(members):
             continue
         if getattr(region, "element_only", False):
             raise NotImplementedError(
@@ -317,7 +364,7 @@ def _write_damping(model: "Model", out: ModelFile, element_tags: np.ndarray) -> 
             femora_name=region.user_name,
         )
         damping.export(group)
-        group.dataset("elements", element_tags[regions == region_tag], "int32")
+        group.dataset("elements", members, "int32")
         count += 1
 
 
@@ -327,7 +374,9 @@ def _write_process(model: "Model", out: ModelFile) -> None:
     Patterns and recorders take effect only through process steps, as in the
     Tcl export, so only those named by a step are written. A recorder is named
     by its tag. Each step is a group ``/process/<index>`` labelled with the
-    step's description.
+    step's description. A ``remove_recorders`` action with no analysis after
+    it is left out: FemoraX's recorders stop when the run ends, so it changes
+    nothing.
 
     Args:
         model: Femora Model instance.
@@ -337,12 +386,19 @@ def _write_process(model: "Model", out: ModelFile) -> None:
         NotImplementedError: If a step is a constraint, or a component of a step
             has no model-file export.
     """
+    steps = [(step["component"], step["description"]) for step in model.process]
+    components = [
+        component() if isinstance(component, weakref.ref) else component for component, _ in steps
+    ]
     written = set()
-    for index, step in enumerate(model.process):
-        component = step["component"]
-        if isinstance(component, weakref.ref):
-            component = component()
-        group = out.group(f"process/{index:06d}", label=step["description"] or None)
+    count = 0
+    for index, component in enumerate(components):
+        if isinstance(component, RemoveRecordersAction) and not any(
+            isinstance(later, Analysis) for later in components[index + 1 :]
+        ):
+            continue
+        group = out.group(f"process/{count:06d}", label=steps[index][1] or None)
+        count += 1
         if isinstance(component, Analysis):
             component.export(group)
         elif isinstance(component, Pattern):

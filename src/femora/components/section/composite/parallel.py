@@ -5,10 +5,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import List, Optional, Union
+from typing import TYPE_CHECKING, List, Optional, Union
 
 from femora.core.material_base import Material
 from femora.core.section_base import Section
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class ParallelSection(Section):
@@ -101,6 +104,15 @@ class ParallelSection(Section):
         """
         section_tags = " ".join(str(sec.tag) for sec in self.sections)
         return f"section Parallel {self._require_tag()} {section_tags}; # {self.user_name}"
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this section into its group of a FemoraX model file.
+
+        Args:
+            out: Group ``/sections/<tag>`` of the model file.
+        """
+        out.attributes(type="Parallel")
+        out.dataset("sections", [section.tag for section in self.sections], "int32")
 
     def get_materials(self) -> list[Material]:
         """Return all unique materials used by all constituent sections.

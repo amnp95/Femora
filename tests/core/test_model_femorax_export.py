@@ -204,7 +204,7 @@ def test_path_series_files_are_stored_in_the_model_file(tmp_path):
 
 def test_unsupported_component_raises_and_leaves_no_file(tmp_path):
     model = _column(tmp_path)
-    model.material.uniaxial.elastic(user_name="steel", E=200.0e6)
+    model.transformation.transformation2d(transf_type="Linear")
     target = tmp_path / "model.femorax.h5"
     with pytest.raises(NotImplementedError, match="export_to_tcl"):
         model.export(str(target))
@@ -252,3 +252,173 @@ def test_model_file_attribute_types(tmp_path):
         assert "skipped" not in attrs
         assert f["a/b/ints"].dtype == np.int32
         assert f["a/b/reals"].shape == (1, 2)
+
+
+def _frame(tmp_path):
+    """A one-storey braced frame with every exported part of a building model."""
+    from femora.components.element.force_beam_column import ForceBeamColumnElement
+    from femora.tools.buildings import SteelConcentricallyBracedFrame3D
+
+    model = Model(model_name="femorax_frame_test", model_path=str(tmp_path))
+    steel = model.material.uniaxial.steel01(user_name="steel", Fy=345.0e3, E0=200.0e6, b=0.01)
+    building = SteelConcentricallyBracedFrame3D(
+        num_stories=1,
+        x_bays=[6.0],
+        y_bays=[6.0],
+        story_heights=[4.0],
+        floor_masses=[100.0],
+        column_sections="W14X90",
+        beam_sections="W18X35",
+        brace_sections="HSS8X8X3/8",
+    )
+    building.build(model=model, material=steel, G=76.9e6, material_density=7.85)
+    model.assembler.create_section(meshparts=[building.name_prefix], num_partitions=1)
+    model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
+    building.apply_fixed_base(model)
+    building.create_rigid_diaphragms(model, verbose=False)
+    model.constraint.mp.rigid_link(type_str="bar", master_node=1, slave_nodes=[2])
+
+    elastic = model.section.beam.elastic(
+        user_name="elastic", E=200.0e6, A=0.01, Iz=1.0e-4, Iy=2.0e-4, G=77.0e6, J=3.0e-4
+    )
+    shear = model.material.uniaxial.elastic(user_name="shear", E=1.0e5)
+    model.section.composite.aggregator(
+        user_name="sheared", materials={"Vy": shear, "Vz": shear}, base_section=elastic
+    )
+    model.section.composite.parallel(user_name="jacketed", sections=[elastic, elastic])
+
+    definitions = np.asarray(model.assembled_mesh.cell_data["ElementTag"])
+    beams = [
+        model.get_start_ele_tag() + cell
+        for cell, definition in enumerate(definitions)
+        if isinstance(model.element.get(int(definition)), ForceBeamColumnElement)
+    ]
+    gravity = building.create_gravity_pattern(model, g=9.81)
+    gravity.add_load.element(kind="beamUniform", ele_tags=[beams[0]], params={"Wy": -2.0, "Wz": 0.5})
+    gravity.add_load.element(kind="beamPoint", ele_range=(beams[1], beams[2]), params={"Py": -3.0, "xL": 0.25})
+    static = model.analysis.static(
+        name="gravity",
+        constraint_handler=model.analysis.constraint.transformation(),
+        numberer=model.analysis.numberer.rcm(),
+        system=model.analysis.system.bandgeneral(),
+        algorithm=model.analysis.algorithm.newton(),
+        test=model.analysis.test.energyincr(tol=1.0e-8, max_iter=30),
+        integrator=model.analysis.integrator.loadcontrol(incr=0),
+        num_steps=1,
+    )
+    model.process.add_step(gravity, "Apply floor gravity")
+    model.process.add_step(static)
+    model.process.add_step(model.actions.remove_recorders())
+    return model, beams, static
+
+
+def test_export_writes_a_building(tmp_path):
+    from femora.components.element.ghost_node import GhostNodeElement
+
+    model, beams, _ = _frame(tmp_path)
+    assert model.export() is True
+    mesh = model.assembled_mesh
+    definitions = np.asarray(mesh.cell_data["ElementTag"])
+    ghosts = [i for i, t in enumerate(definitions) if isinstance(model.element.get(int(t)), GhostNodeElement)]
+    with h5py.File(tmp_path / "femorax_frame_test.femorax.h5", "r") as f:
+        assert "nd" in f["materials"] and len(f["materials/nd"]) == 0
+        steel = f["materials/uniaxial/1"]
+        assert steel.attrs["type"] == "Steel01"
+        assert steel.attrs["fy"] == 345.0e3 and "a1" not in steel.attrs
+        assert f["materials/uniaxial/2"].attrs["type"] == "Elastic"
+
+        types = {f["sections"][name].attrs["type"] for name in f["sections"]}
+        assert types == {"Fiber", "Elastic", "Aggregator", "Parallel"}
+        fiber = next(f["sections"][n] for n in f["sections"] if f["sections"][n].attrs["type"] == "Fiber")
+        assert fiber["fibers"].shape[1] == 3
+        assert len(fiber["fiber_materials"]) == len(fiber["fibers"])
+        aggregator = next(f["sections"][n] for n in f["sections"] if f["sections"][n].attrs["type"] == "Aggregator")
+        assert list(aggregator["responses"][()]) == [3, 5]
+        parallel = next(f["sections"][n] for n in f["sections"] if f["sections"][n].attrs["type"] == "Parallel")
+        assert len(parallel["sections"]) == 2
+
+        transformation = f["transformations"][next(iter(f["transformations"]))]
+        assert transformation.attrs["type"] == "Linear"
+        assert transformation.attrs["vecxz"].shape == (3,)
+
+        groups = [f["elements"][name] for name in f["elements"]]
+        assert {g.attrs["type"] for g in groups} == {"forceBeamColumn", "trussSection"}
+        tags = np.concatenate([g["tags"][()] for g in groups])
+        assert len(tags) == mesh.n_cells - len(ghosts)
+        assert not set(model.get_start_ele_tag() + np.array(ghosts)) & set(tags)
+        beam = next(g for g in groups if g.attrs["type"] == "forceBeamColumn")
+        assert beam.attrs["max_iterations"] >= 1 and beam["connectivity"].shape[1] == 2
+
+        diaphragms = f["constraints/mp/rigid_diaphragm"]
+        assert len(diaphragms) == 4
+        assert {int(diaphragms[n].attrs["perp"]) for n in diaphragms} == {3}
+        link = f["constraints/mp/rigid_link"]
+        assert list(link["type"][()]) == [2]
+
+        pattern = f["patterns/1"]
+        assert pattern.attrs["type"] == "Plain" and "factor" not in pattern.attrs
+        assert set(pattern["dof"][()]) == {3}
+        uniform = pattern["element_loads/000000"]
+        assert uniform.attrs["type"] == "beamUniform"
+        assert list(uniform["elements"][()]) == [beams[0]]
+        assert uniform.attrs["Wz"] == 0.5 and "Wx" not in uniform.attrs
+        point = pattern["element_loads/000001"]
+        assert list(point["elements"][()]) == list(range(beams[1], beams[2] + 1))
+
+        kinds = [f["process"][name].attrs["kind"] for name in sorted(f["process"])]
+        assert kinds == ["pattern", "analysis"]
+
+
+def test_fibers_are_cut_as_opensees_cuts_them():
+    import math
+
+    import femora.components.section.fiber  # noqa: F401
+
+    model = Model()
+    steel = model.material.uniaxial.elastic(user_name="steel", E=200.0e6)
+    section = model.section.fiber.section(user_name="cut", GJ=1.0)
+    section.add_fiber(y_loc=0.1, z_loc=-0.2, area=3.0e-4, material=steel)
+    section.add_rectangular_patch(
+        material=steel, num_subdiv_y=4, num_subdiv_z=3, y1=-0.3, z1=-0.2, y2=0.5, z2=0.4
+    )
+    section.add_circular_patch(
+        material=steel, num_subdiv_circ=12, num_subdiv_rad=2, y_center=0.0, z_center=0.0, int_rad=0.1, ext_rad=0.5
+    )
+    section.add_straight_layer(
+        material=steel, num_fibers=5, area_per_fiber=2.0e-4, y1=-0.2, z1=-0.1, y2=0.2, z2=-0.1
+    )
+    section.add_circular_layer(
+        material=steel, num_fibers=8, area_per_fiber=1.0e-4, y_center=0.0, z_center=0.0, radius=0.4
+    )
+    fibers = np.array([fiber[:3] for fiber in section._model_file_fibers()])
+    assert len(fibers) == 1 + 12 + 24 + 5 + 8
+    assert list(fibers[0]) == [0.1, -0.2, 3.0e-4]
+    rect = fibers[1:13]
+    assert np.isclose(rect[:, 2].sum(), 0.8 * 0.6)
+    assert np.allclose([rect[0, 0], rect[0, 1]], [-0.2, -0.1])
+    assert np.isclose((rect[:, 0] * rect[:, 2]).sum() / rect[:, 2].sum(), 0.1)
+    circle = fibers[13:37]
+    assert np.isclose(circle[:, 2].sum(), math.pi * (0.5**2 - 0.1**2))
+    assert np.allclose(circle[:, :2].mean(axis=0), 0.0)
+    layer = fibers[37:42]
+    assert list(layer[0, :2]) == [-0.2, -0.1] and list(layer[-1, :2]) == [0.2, -0.1]
+    ring = fibers[42:]
+    angles = np.degrees(np.arctan2(ring[:, 1], ring[:, 0])) % 360.0
+    assert np.allclose(angles, np.arange(8) * 45.0)
+
+
+def test_structural_values_the_model_file_cannot_express_are_refused(tmp_path):
+    model, _, _ = _frame(tmp_path)
+    model.section.beam.elastic(user_name="planar", E=200.0e6, A=0.01, Iz=1.0e-4)
+    with pytest.raises(ValueError, match="Iy, G and J"):
+        model.export(str(tmp_path / "planar.femorax.h5"))
+
+    model, _, _ = _frame(tmp_path)
+    model.section.fiber.section(user_name="no_torsion")
+    with pytest.raises(ValueError, match="no GJ"):
+        model.export(str(tmp_path / "torsion.femorax.h5"))
+
+    model, _, static = _frame(tmp_path)
+    model.process.add_step(static)
+    with pytest.raises(NotImplementedError, match="RemoveRecordersAction"):
+        model.export(str(tmp_path / "recorders.femorax.h5"))

@@ -697,7 +697,8 @@ class VTKHDFRecorder(Recorder):
         The output file is named as in the Tcl export, results folder and
         ``$pid`` included; FemoraX writes one file for the whole model, so
         ``cores`` is not written. A region restricts the recorder to the
-        region's elements, which are written as element tags.
+        region's elements, which are written as element tags; ghost-node cells
+        are not elements and are left out.
 
         Args:
             out: Group ``/recorders/<tag>`` of the model file.
@@ -723,9 +724,11 @@ class VTKHDFRecorder(Recorder):
             region_tags = self._resolve_regions(self.region)
             if len(region_tags) != 1:
                 raise ValueError("VTKHDFRecorder supports exactly one region")
+            from femora.io.export_model import element_cells
+
             model = self._mesh_maker()
             regions = np.asarray(model.assembled_mesh.cell_data["Region"])
-            cells = np.flatnonzero(regions == region_tags[0])
+            cells = np.flatnonzero((regions == region_tags[0]) & element_cells(model))
             out.dataset("elements", model.get_start_ele_tag() + cells, "int32")
 
     def _file_name(self) -> str:

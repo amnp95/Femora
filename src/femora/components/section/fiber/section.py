@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple, Union
 
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
@@ -19,6 +19,12 @@ import numpy as np
 from femora.core.material_base import Material
 from femora.core.section_base import Section
 from femora.components.section.fiber._base import LayerBase, PatchBase
+from femora.components.section.fiber._cells import (
+    circ_layer_fibers,
+    circ_patch_fibers,
+    quad_patch_fibers,
+    straight_layer_fibers,
+)
 from femora.components.section.fiber.element import FiberElement
 from femora.components.section.fiber.layers import CircularLayer, StraightLayer
 from femora.components.section.fiber.patches import (
@@ -26,6 +32,9 @@ from femora.components.section.fiber.patches import (
     QuadrilateralPatch,
     RectangularPatch,
 )
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class FiberSection(Section):
@@ -350,6 +359,88 @@ class FiberSection(Section):
             cmd += layer.to_tcl() + "\n"
         cmd += f"}}; # {self.user_name}"
         return cmd
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this section into its group of a FemoraX model file.
+
+        Patches and layers are written as the fibers OpenSees cuts them into,
+        with the same positions, areas and order: the single fibers first,
+        then the patches' cells, then the layers' fibers.
+
+        Args:
+            out: Group ``/sections/<tag>`` of the model file.
+
+        Raises:
+            ValueError: If ``GJ`` is not set; a 3D fiber section needs its
+                torsional stiffness.
+            NotImplementedError: If a patch or layer has no model-file form.
+        """
+        if self.GJ is None:
+            raise ValueError(
+                f"Fiber section '{self.user_name}' has no GJ; a 3D fiber section in a FemoraX "
+                "model file needs its torsional stiffness"
+            )
+        fibers = self._model_file_fibers()
+        out.attributes(type="Fiber", GJ=self.GJ)
+        out.dataset("fibers", [fiber[:3] for fiber in fibers], "float64")
+        out.dataset("fiber_materials", [fiber[3] for fiber in fibers], "int32")
+
+    def _model_file_fibers(self) -> List[Tuple[float, float, float, int]]:
+        """Return every fiber of the section as OpenSees cuts the section.
+
+        Returns:
+            List of tuples: (y, z, area, material tag).
+
+        Raises:
+            NotImplementedError: If a patch or layer type is not known here.
+        """
+        from femora.io.model_file import unsupported
+
+        fibers = [(fiber.y_loc, fiber.z_loc, fiber.area, fiber.material.tag) for fiber in self.fibers]
+        for patch in self.patches:
+            if isinstance(patch, RectangularPatch):
+                corners = [
+                    (patch.y1, patch.z1),
+                    (patch.y2, patch.z1),
+                    (patch.y2, patch.z2),
+                    (patch.y1, patch.z2),
+                ]
+                cells = quad_patch_fibers(patch.num_subdiv_y, patch.num_subdiv_z, corners)
+            elif isinstance(patch, QuadrilateralPatch):
+                cells = quad_patch_fibers(patch.num_subdiv_ij, patch.num_subdiv_jk, patch.vertices)
+            elif isinstance(patch, CircularPatch):
+                cells = circ_patch_fibers(
+                    patch.num_subdiv_circ,
+                    patch.num_subdiv_rad,
+                    patch.y_center,
+                    patch.z_center,
+                    patch.int_rad,
+                    patch.ext_rad,
+                    patch.start_ang,
+                    patch.end_ang,
+                )
+            else:
+                raise unsupported(patch)
+            fibers.extend((y, z, area, patch.material.tag) for y, z, area in cells)
+        for layer in self.layers:
+            if isinstance(layer, StraightLayer):
+                cells = straight_layer_fibers(
+                    layer.num_fibers, layer.area_per_fiber, layer.y1, layer.z1, layer.y2, layer.z2
+                )
+            elif isinstance(layer, CircularLayer):
+                cells = circ_layer_fibers(
+                    layer.num_fibers,
+                    layer.area_per_fiber,
+                    layer.y_center,
+                    layer.z_center,
+                    layer.radius,
+                    layer.start_ang,
+                    layer.end_ang,
+                )
+            else:
+                raise unsupported(layer)
+            fibers.extend((y, z, area, layer.material.tag) for y, z, area in cells)
+        return fibers
 
     def get_materials(self) -> List[Material]:
         """Return all unique materials used in the section.

@@ -7,12 +7,15 @@
 
 from __future__ import annotations
 
-from typing import List
+from typing import TYPE_CHECKING, List
 
 from femora.core.load_base import Load
 from femora.core.load_manager import LoadManager
 from femora.core.pattern_base import Pattern
 from femora.core.time_series_base import TimeSeries
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class PlainPattern(Pattern):
@@ -128,6 +131,44 @@ class PlainPattern(Pattern):
             lines.append(f"\t{load.to_tcl()}")
         lines.append("}")
         return "\n".join(lines)
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this pattern and its loads into its group of a FemoraX model file.
+
+        Nodal loads are written as one ``node``, ``dof``, ``value`` row per
+        nonzero component, and each element load as a group
+        ``element_loads/<index>``, in the order the loads were added.
+
+        Args:
+            out: Group ``/patterns/<tag>`` of the model file.
+
+        Raises:
+            NotImplementedError: If a load has no model-file form, such as an
+                imposed displacement.
+        """
+        from femora.components.load.element_load import ElementLoad
+        from femora.components.load.node_load import NodeLoad
+        from femora.io.model_file import unsupported
+
+        out.attributes(
+            type="Plain",
+            time_series=self.time_series.tag,
+            factor=None if self.factor == 1.0 else self.factor,
+        )
+        rows = []
+        element_loads = 0
+        for load in self._loads:
+            if isinstance(load, NodeLoad):
+                rows.extend(load.loaded_dofs())
+            elif isinstance(load, ElementLoad):
+                load.export(out.group(f"element_loads/{element_loads:06d}"))
+                element_loads += 1
+            else:
+                raise unsupported(load)
+        if rows or not element_loads:
+            out.dataset("node", [row[0] for row in rows], "int32")
+            out.dataset("dof", [row[1] for row in rows], "int32")
+            out.dataset("value", [row[2] for row in rows], "float64")
 
     class _AddLoadProxy:
         """Factory proxy for creating and attaching loads to a PlainPattern.

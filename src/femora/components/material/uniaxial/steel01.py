@@ -9,9 +9,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import TYPE_CHECKING, Any, Dict
 
 from femora.core.material_base import Material
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class Steel01Material(Material):
@@ -150,6 +153,20 @@ class Steel01Material(Material):
         if all(k in p for k in ("a1", "a2", "a3", "a4")):
             parts.extend([str(p["a1"]), str(p["a2"]), str(p["a3"]), str(p["a4"])])
         return " ".join(parts) + f"; # {self.user_name}"
+
+    def export(self, out: ModelFileGroup) -> None:
+        """Write this material into its group of a FemoraX model file.
+
+        The isotropic hardening parameters are written only when all four
+        were given, as in the Tcl command.
+
+        Args:
+            out: Group ``/materials/uniaxial/<tag>`` of the model file.
+        """
+        p = self.params
+        out.attributes(type="Steel01", fy=p["Fy"], E0=p["E0"], b=p["b"])
+        if all(k in p for k in ("a1", "a2", "a3", "a4")):
+            out.attributes(a1=p["a1"], a2=p["a2"], a3=p["a3"], a4=p["a4"])
 
 
 __all__ = ["Steel01Material"]
