@@ -33,3 +33,7 @@ the comparison figure.
 | `drm_box.py` | the free field written in the H5DRM file | OpenSees, FemoraX |
 | `staged_construction.py` | the closed form of construction in lifts | FemoraX only |
 | `uniform_damping.py` | the target damping ratio; each other with OpenSees' fit | OpenSees, FemoraX |
+
+`performance_plot.py` draws the figure of the *Performance and Scaling* page from
+its measurements (`website/docs/assets/verification/performance-lonestar6.csv`);
+the runs themselves are described on that page.

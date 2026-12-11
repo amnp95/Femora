@@ -1,0 +1,12 @@
+series,program,hardware,elements,equations,gravity_s,shaking_steps,shaking_ms_per_step,total_s,memory_gb,notes
+"OpenSees, one EPYC core",OpenSees 3.8.0 (955ceb0),1 core of AMD EPYC 7763,10000,24600,4.1,2175,107.0,237.7,0.6,gravity with UmfPack
+"OpenSees, one EPYC core",OpenSees 3.8.0 (955ceb0),1 core of AMD EPYC 7763,102400,288600,1968.8,2175,937.8,4013.0,10.8,gravity with ProfileSPD (UmfPack fails at this size)
+"FemoraX, 128 EPYC cores",FemoraX 21234c0,2 x AMD EPYC 7763 (128 cores),10000,24600,1.6,2279,0.750,3.7,0.06,
+"FemoraX, 128 EPYC cores",FemoraX 21234c0,2 x AMD EPYC 7763 (128 cores),102400,288600,15.5,2279,5.379,31.5,0.6,
+"FemoraX, 128 EPYC cores",FemoraX 21234c0,2 x AMD EPYC 7763 (128 cores),1000000,2940600,163.3,2279,46.79,301.3,6.3,
+"FemoraX, 128 EPYC cores",FemoraX 21234c0,2 x AMD EPYC 7763 (128 cores),5017600,14919000,901.7,2279,285.7,1721.6,31.6,
+"FemoraX, 128 EPYC cores",FemoraX 21234c0,2 x AMD EPYC 7763 (128 cores),9985600,29767800,1308.1,2279,423.2,2589.9,63.0,the A100 has too little memory for this size
+"FemoraX, one A100",FemoraX 7a9bb6a,NVIDIA A100-PCIE-40GB,10000,24600,1.3,2279,0.661,3.9,0.06,
+"FemoraX, one A100",FemoraX 7a9bb6a,NVIDIA A100-PCIE-40GB,102400,288600,8.5,2279,3.897,22.8,0.6,
+"FemoraX, one A100",FemoraX 7a9bb6a,NVIDIA A100-PCIE-40GB,1000000,2940600,89.5,2279,36.73,223.2,6.3,
+"FemoraX, one A100",FemoraX 7a9bb6a,NVIDIA A100-PCIE-40GB,5017600,14919000,401.4,2279,179.3,1060.1,31.6,

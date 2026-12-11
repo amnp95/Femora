@@ -172,6 +172,7 @@ nav:
           - 'Uniform Damping': verification/uniform-damping.md
           - 'Laterally Loaded Pile': verification/laterally-loaded-pile.md
           - 'DRM Box': verification/drm-box.md
+          - 'Performance and Scaling': verification/performance-and-scaling.md
   - 'Technical Reference':
       - 'Mesh Data Schema': technical-reference/mesh-data-schema.md
   - 'API Reference': reference/

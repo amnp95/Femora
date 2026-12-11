@@ -170,4 +170,20 @@ the numbers shown stay true. The scripts are in
       <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
     </div>
   </a>
+  <a class="learning-card" href="performance-and-scaling/">
+    <div class="learning-card__preview">
+      <img src="../assets/verification/performance-lonestar6.png" alt="Time of a shaking step against the number of elements, OpenSees on one core and FemoraX on 128 CPU cores and on one A100">
+    </div>
+    <div class="learning-card__body">
+      <p class="learning-card__sequence">Performance</p>
+      <h2>Performance and Scaling</h2>
+      <p>A fully plastic sand box in both programs: the time of a step from 10 thousand to millions of elements.</p>
+      <div class="learning-card__meta" aria-label="Verification metadata">
+        <span>Soil</span>
+        <span>Explicit</span>
+        <span>GPU and CPU</span>
+      </div>
+      <span class="learning-card__link">Open the measurements <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
 </div>
