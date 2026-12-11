@@ -5,29 +5,23 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-"""Verification: an elastic cantilever under a tip load, OpenSees and FemoraX.
+"""Check a cantilever's vertical displacement at each load increment.
 
-One Femora model of a cantilever of four displacement-based beam elements with
-an elastic section and a transverse tip load, applied in ten equal steps by a
-static purpose stage, is written for OpenSees and for FemoraX. Both tip
-displacements are compared with the Euler-Bernoulli solution
-``P L^3 / (3 E I)`` at every step: the element's cubic displacement field is
-exact for end loads in both programs.
-
-Run with ``FEMORA_OPENSEES`` and ``FEMORA_FEMORAX`` set to the two executables.
+Set FEMORA_OPENSEES or FEMORA_FEMORAX to run a solver, or set both to
+compare their results with the Euler-Bernoulli solution.
 """
 
-from __future__ import annotations
-
+# 1. Define the cantilever in metres, newtons and pascals.
+# --8<-- [start:configuration]
+import os
+import subprocess
 from pathlib import Path
 
 import femora as fm
 import numpy as np
 
-from backends import export_both, run_both, save_overlay
+from backends import save_overlay
 
-
-# --8<-- [start:configuration]
 LENGTH = 4.0
 TIP_LOAD = -1_000.0
 ELASTIC_MODULUS = 200.0e9
@@ -42,72 +36,141 @@ OUTPUT_DIR = Path("example_outputs") / "verification" / "elastic_cantilever"
 # --8<-- [end:configuration]
 
 
-def build_model() -> fm.Model:
-    """Build the cantilever with a VTKHDF recorder and a static purpose stage."""
-    # --8<-- [start:model]
-    model = fm.Model(model_name="elastic_cantilever")
-    section = model.section.beam.elastic(
-        user_name="cantilever_section", E=ELASTIC_MODULUS, A=AREA, Iz=SECOND_MOMENT,
-        Iy=SECOND_MOMENT, G=SHEAR_MODULUS, J=TORSIONAL_CONSTANT,
-    )
-    transformation = model.transformation.transformation3d(
-        transf_type="Linear", vecxz_x=0.0, vecxz_y=0.0, vecxz_z=1.0,
-    )
-    beam = model.element.beam.disp(ndof=6, section=section, transformation=transformation, numIntgrPts=2)
-    model.meshpart.line.single_line(
-        user_name="cantilever", element=beam, x0=0.0, y0=0.0, z0=0.0,
-        x1=LENGTH, y1=0.0, z1=0.0, number_of_lines=4,
-    )
-    model.assembler.create_section(["cantilever"], num_partitions=0, merge_points=True)
-    model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
-    model.constraint.sp.fix_x(xCoordinate=0.0, dofs=[1, 1, 1, 1, 1, 1], tol=1.0e-9)
-    tip = model.mask.nodes.near_point(point=(LENGTH, 0.0, 0.0), radius=1.0e-9)
-    # --8<-- [end:model]
-
-    # --8<-- [start:process]
-    load = model.pattern.plain(time_series=model.time_series.linear(factor=1.0))
-    load.add_load.node(node_mask=tip, values=[0.0, 0.0, TIP_LOAD, 0.0, 0.0, 0.0])
-    recorder = model.recorder.vtkhdf(file_base_name="cantilever.vtkhdf", resp_types=["disp"])
-    model.process.add_step(load, "The tip load")
-    model.process.add_step(recorder, "Record the displacements")
-    model.process.add_step(model.analysis.static(steps=STEPS), "Apply the load in equal steps")
-    # --8<-- [end:process]
-    return model
+# 2. Give each element the same section and local axes.
+# --8<-- [start:model]
+model = fm.Model(model_name="elastic_cantilever")
+section = model.section.beam.elastic(
+    user_name="cantilever_section",
+    E=ELASTIC_MODULUS,
+    A=AREA,
+    Iz=SECOND_MOMENT,
+    Iy=SECOND_MOMENT,
+    G=SHEAR_MODULUS,
+    J=TORSIONAL_CONSTANT,
+)
+transformation = model.transformation.transformation3d(
+    transf_type="Linear",
+    vecxz_x=0.0,
+    vecxz_y=0.0,
+    vecxz_z=1.0,
+)
+beam = model.element.beam.disp(
+    ndof=6,
+    section=section,
+    transformation=transformation,
+    numIntgrPts=2,
+)
+# --8<-- [end:model]
 
 
-def tip_history(pattern: Path) -> tuple[np.ndarray, np.ndarray]:
-    """Read the tip's vertical displacement at every recorded step."""
+# 3. Divide the member into four elements along global X.
+# --8<-- [start:mesh]
+model.meshpart.line.single_line(
+    user_name="cantilever",
+    element=beam,
+    x0=0.0, y0=0.0, z0=0.0,
+    x1=LENGTH, y1=0.0, z1=0.0,
+    number_of_lines=4,
+)
+model.assembler.create_section(["cantilever"], num_partitions=0, merge_points=True)
+model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
+# --8<-- [end:mesh]
+
+
+# 4. Clamp the left end and load the right end downward.
+# --8<-- [start:load]
+model.constraint.sp.fix_x(
+    xCoordinate=0.0,
+    dofs=[1, 1, 1, 1, 1, 1],
+    tol=1.0e-9,
+)
+tip = model.mask.nodes.near_point(point=(LENGTH, 0.0, 0.0), radius=1.0e-9)
+load = model.pattern.plain(time_series=model.time_series.linear(factor=1.0))
+load.add_load.node(node_mask=tip, values=[0.0, 0.0, TIP_LOAD, 0.0, 0.0, 0.0])
+# --8<-- [end:load]
+
+
+# 5. Start recording before applying the load in equal increments.
+# --8<-- [start:process]
+recorder = model.recorder.vtkhdf(
+    file_base_name="cantilever.vtkhdf",
+    resp_types=["disp"],
+)
+model.process.add_step(load, "The tip load")
+model.process.add_step(recorder, "Record the displacements")
+model.process.add_step(model.analysis.static(steps=STEPS), "Apply the load in equal steps")
+# --8<-- [end:process]
+
+
+# 6. Keep the recorder files separate for the two solvers.
+# --8<-- [start:export]
+opensees_dir = OUTPUT_DIR.resolve() / "opensees"
+femorax_dir = OUTPUT_DIR.resolve() / "femorax"
+for folder in (opensees_dir, femorax_dir):
+    (folder / "results").mkdir(parents=True, exist_ok=True)
+
+model.set_results_folder("results")
+tcl_file = opensees_dir / "elastic_cantilever.tcl"
+model_file = femorax_dir / "elastic_cantilever.femorax.h5"
+
+model.export_to_tcl(filename=str(tcl_file), progress_callback=lambda *_: None)
+model.export(str(model_file))
+# --8<-- [end:export]
+
+
+# 7. Run each configured solver from its own directory.
+# --8<-- [start:run]
+opensees = os.environ.get("FEMORA_OPENSEES")
+femorax = os.environ.get("FEMORA_FEMORAX")
+
+for folder, command in [
+    (opensees_dir, [opensees, tcl_file.name]),
+    (femorax_dir, [femorax, "run", model_file.name]),
+]:
+    if not command[0]:
+        continue
+
+    log = folder / "run.log"
+    with log.open("w") as output:
+        result = subprocess.run(command, cwd=folder, stdout=output, stderr=subprocess.STDOUT)
+
+    # OpenSees can report an analysis error and still return zero.
+    messages = log.read_text()
+    if result.returncode or "FEMORA_PROGRESS|ERROR" in messages:
+        print("\n".join(messages.splitlines()[-15:]))
+        raise RuntimeError(f"{folder.name} failed. See {log}")
+# --8<-- [end:run]
+
+
+# 8. Compare each recorded displacement with the exact load path.
+# --8<-- [start:verify]
+exact = TIP_LOAD * LENGTH**3 / (3.0 * ELASTIC_MODULUS * SECOND_MOMENT)
+failed = False
+curves = []
+
+for folder in (opensees_dir, femorax_dir):
+    backend = folder.name
+    pattern = folder / "results" / "cantilever*.vtkhdf"
+    if not list(pattern.parent.glob(pattern.name)):
+        print(f"  {backend:8s}: not run")
+        continue
+
     with fm.results.open(str(pattern)) as results:
-        tip = results.nearest_point((LENGTH, 0.0, 0.0), tolerance=1.0e-6)
-        return np.asarray(results.times), np.asarray(results.point_history("displacement", tip, component="z"))
+        tip_node = results.nearest_point((LENGTH, 0.0, 0.0), tolerance=1.0e-6)
+        load_factor = np.asarray(results.times)
+        displacement = np.asarray(results.point_history("displacement", tip_node, component="z"))
+
+    analytical = exact * load_factor
+    error = np.max(np.abs(displacement - analytical)) / abs(exact)
+    failed |= error > TOLERANCE
+    print(f"  {backend:8s}: tip {displacement[-1]:.12e} m, P L^3 / (3 E I) {exact:.12e} m, error {error:.1e}")
+    curves.append((backend, -1.0e3 * displacement, -TIP_LOAD * load_factor / 1.0e3))
+# --8<-- [end:verify]
 
 
-def main() -> None:
-    """Export, run both solvers when configured, and verify the tip displacement."""
-    # --8<-- [start:verify]
-    model = build_model()
-    runs = export_both(model, OUTPUT_DIR, "elastic_cantilever")
-    run_both(runs)
-    exact = TIP_LOAD * LENGTH**3 / (3.0 * ELASTIC_MODULUS * SECOND_MOMENT)
-    failed = False
-    curves = []
-    for backend in ("opensees", "femorax"):
-        pattern = runs.results(backend, "cantilever*.vtkhdf")
-        if not list(pattern.parent.glob(pattern.name)):
-            print(f"  {backend:8s}: not run")
-            continue
-        time, tip = tip_history(pattern)
-        error = np.max(np.abs(tip - exact * time)) / abs(exact)
-        failed |= error > TOLERANCE
-        print(f"  {backend:8s}: tip {tip[-1]:.12e} m, P L^3 / (3 E I) {exact:.12e} m, error {error:.1e}")
-        curves.append((backend, -1.0e3 * tip, -TIP_LOAD * time / 1.0e3))
-    factor = np.linspace(0.0, 1.0, 11)
-    curves.append(("reference", -1.0e3 * exact * factor, -TIP_LOAD * factor / 1.0e3))
-    save_overlay(OUTPUT_DIR / "elastic_cantilever.png", "Tip deflection (mm)", "Tip load (kN)", curves)
-    if failed:
-        raise RuntimeError("The cantilever's tip displacement differs from P L^3 / (3 E I)")
-    # --8<-- [end:verify]
-
-
-if __name__ == "__main__":
-    main()
+# 9. Plot downward deflection and load as positive magnitudes in mm and kN.
+factor = np.linspace(0.0, 1.0, STEPS + 1)
+curves.append(("reference", -1.0e3 * exact * factor, -TIP_LOAD * factor / 1.0e3))
+save_overlay(OUTPUT_DIR / "elastic_cantilever.png", "Tip deflection (mm)", "Tip load (kN)", curves)
+if failed:
+    raise RuntimeError("The cantilever's tip displacement differs from P L^3 / (3 E I)")
