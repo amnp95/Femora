@@ -85,6 +85,51 @@ How each number was made:
 | **Model files** | `make_box.py box.femorax.h5 --n N N 100`; `make_box_tcl.py box.tcl --n N N 100 --dt 9.1954e-4` |
 | **Runs** | `femorax run box.femorax.h5`; `OpenSees box.tcl`; times from each program's own report |
 
+## One node (Vista)
+
+The same box on one of Vista's Grace-Hopper (`gh`) nodes, run as the scaling
+jobs below run it: the builds the jobs use, one process, `femorax run
+--distributed`, and 1 s of shaking (1,120 steps) instead of 2 s. FemoraX only:
+OpenSees was measured on Lonestar6, above. The node has
+one GH200: a Grace CPU of 72 cores and an H200 GPU with 96 GB. `stdBrick`, with
+eight integration points, needs about five times the memory of `SSPbrick` per
+element (34 KB against 6.3 KB), so its box has 2 million elements. The raw
+measurements are in
+[`performance-vista-onenode.csv`](../assets/verification/performance-vista-onenode.csv).
+
+| Box | Device | Gravity (s) | Shaking step (ms) | Whole run (s) | Memory (GB) |
+|---|---|---:|---:|---:|---:|
+| 9,985,600 `SSPbrick` | one H200 | 405.8 | 232.1 | 930.2 | 63.0 |
+| 9,985,600 `SSPbrick` | 72 Grace cores | 1,045.4 | 446.8 | 1,956.6 | 63.0 |
+| 1,988,100 `stdBrick` | one H200 | 220.3 | 80.2 | 323.1 | 67.8 |
+| 1,988,100 `stdBrick` | 72 Grace cores | 1,122.8 | 360.3 | 1,802.5 | 67.8 |
+
+What the measurements show:
+
+- **The GPU against the CPU of the same node.** The H200 takes a shaking step
+  1.9 times faster than the node's 72 Grace cores with `SSPbrick` and 4.5
+  times faster with `stdBrick`, whose eight points per element give the GPU
+  more work per element to spread.
+- **The H200 against the A100.** The 10-million-element box that did not fit
+  on Lonestar6's A100 fits on the H200 (63 of 101.5 GB free). Per million
+  elements, a step costs 23.2 ms on the H200 and 35.7 ms on the A100 (at 5
+  million elements).
+- **The start of the explicit stage.** Before the first step FemoraX computes
+  each element's stable step and, for the periodic re-check as the sand
+  stiffens, reference eigenvalues of every `SSPbrick` element. On the H200 this
+  takes about 25 s per million elements (248 s of the 930 s), about as long
+  as on 120 of Lonestar6's EPYC cores (232 s for the same box); `stdBrick`
+  needs no such table (9 s).
+
+How each number was made:
+
+| | |
+|---|---|
+| **Node** | Vista `gh`: one NVIDIA GH200 (Grace CPU, 72 cores, about 120 GB; H200 GPU, 96 GB) |
+| **FemoraX** | commit 7363e22; GCC 13.2, Kokkos 5.1.0 with CUDA 12.6 (8 host threads) or with OpenMP (72 threads, `OMP_PROC_BIND=spread`); Open MPI 5.0.5, parallel HDF5 1.14.6; the force kernel chosen by its auto-tune; one process |
+| **Model files** | `make_box.py box.femorax.h5 --n 316 316 100 --duration 1.0`, and `--n 141 141 100 --element stdBrick` |
+| **Runs** | `mpiexec -n 1 femorax run box.femorax.h5 --distributed`; times from FemoraX's own report |
+
 ## Many nodes (Vista)
 
 The weak and strong scaling runs on Vista's Grace-Hopper (`gh`, one H200 a
