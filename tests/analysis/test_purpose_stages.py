@@ -159,3 +159,12 @@ def test_record_time_step_from_times():
     model.pattern.uniform_excitation(dof=1, time_series=series)
     assert model.analysis.dynamic(final_time=1.0).record_dt() == pytest.approx(0.01)
     assert np.isclose(model.analysis.dynamic(final_time=1.0, dt=0.02).dt, 0.02)
+
+
+def test_record_time_step_from_a_time_file(tmp_path):
+    model = Model()
+    (tmp_path / "motion.time").write_text("0.0\n0.002\n0.004\n0.005\n")
+    (tmp_path / "motion.acc").write_text("0.0\n1.0\n0.0\n0.0\n")
+    series = model.time_series.path(filePath=str(tmp_path / "motion.acc"), fileTime=str(tmp_path / "motion.time"))
+    model.pattern.uniform_excitation(dof=1, time_series=series)
+    assert model.analysis.dynamic(final_time=1.0).record_dt() == pytest.approx(0.001)

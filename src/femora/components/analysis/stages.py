@@ -367,7 +367,8 @@ class DynamicStage(_PurposeStage):
 
         Returns:
             The smallest ``dt`` of the Path time series of the model's uniform
-            excitations and of its H5DRM files (``DRM_Metadata/dt``), or None
+            excitations (their ``dt``, or their times given inline or by
+            ``fileTime``) and of its H5DRM files (``DRM_Metadata/dt``), or None
             when no record gives one.
         """
         from femora.components.pattern.h5drm_pattern import H5DRMPattern
@@ -377,12 +378,18 @@ class DynamicStage(_PurposeStage):
         for pattern in self._mesh_maker.pattern.get_all().values():
             if isinstance(pattern, UniformExcitation):
                 series = pattern.time_series
+                times = None
                 if getattr(series, "dt", None) is not None:
                     steps.append(float(series.dt))
                 elif getattr(series, "time", None):
                     times = np.asarray(series.time, dtype=float)
-                    if times.size > 1:
-                        steps.append(float(np.min(np.diff(times))))
+                elif getattr(series, "fileTime", None):
+                    try:
+                        times = np.loadtxt(series.fileTime, dtype=float).ravel()
+                    except OSError:
+                        pass
+                if times is not None and times.size > 1:
+                    steps.append(float(np.min(np.diff(times))))
             elif isinstance(pattern, H5DRMPattern):
                 try:
                     import h5py

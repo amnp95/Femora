@@ -161,6 +161,10 @@ nav:
           - 'Foundation Contact and Separation': examples/embedded-block-contact.md
           - 'Elastic and Plastic Basin': examples/basin.md
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
+      - 'Verification: OpenSees and FemoraX':
+          - Gallery: verification/index.md
+          - 'Elastic Cantilever': verification/elastic-cantilever.md
+          - 'Layered Elastic Soil Column': verification/layered-elastic-soil-column.md
   - 'Technical Reference':
       - 'Mesh Data Schema': technical-reference/mesh-data-schema.md
   - 'API Reference': reference/
