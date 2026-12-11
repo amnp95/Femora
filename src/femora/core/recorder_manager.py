@@ -262,6 +262,7 @@ class RecorderManager:
         regions: int | str | RegionBase | list[int | str | RegionBase] | None = None,
         group: ElementGroup | str | None = None,
         element_group: ElementGroup | str | None = None,
+        nodes: list[int] | None = None,
         cores: int | list[int] | None = None,
     ) -> VTKHDFRecorder:
         """Create a VTK HDF recorder.
@@ -284,11 +285,17 @@ class RecorderManager:
                 Do not combine it with ``region``.
             group: Optional ElementGroup or element group name used to restrict VTKHDF output.
             element_group: Alias for ``group``. Do not combine both names.
+            nodes: Optional node tags (stations): only these nodes are
+                recorded, each as a single-point cell, with nodal fields only.
+                FemoraX only: ``model.export`` writes it, the OpenSees Tcl
+                export refuses it. Do not combine it with a region or a group.
             cores: Optional processor core ID(s) for MPI execution.
 
         Raises:
-            ValueError: If file_base_name or resp_types are not specified, or if
-                invalid response types are supplied.
+            ValueError: If file_base_name or resp_types are not specified, if
+                invalid response types are supplied, or if ``nodes`` is empty,
+                repeats a tag, is combined with a region or a group, or comes
+                with an element field.
 
         Returns:
             recorder (VTKHDFRecorder): Registered definition; add it to model.process to activate output.
@@ -306,6 +313,8 @@ class RecorderManager:
             selection["region"] = region
         if group is not None:
             selection["group"] = group
+        if nodes is not None:
+            selection["nodes"] = nodes
         recorder = VTKHDFRecorder(
             file_base_name=file_base_name,
             resp_types=[] if resp_types is None else resp_types,

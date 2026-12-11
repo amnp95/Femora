@@ -714,3 +714,39 @@ def test_an_elastic_beam_column_with_a_nonlinear_section_is_refused(tmp_path):
     model, _, _ = _elastic_cantilever(tmp_path, fiber=True)
     with pytest.raises(ValueError, match="ElasticSection"):
         model.export()
+
+
+def test_a_vtkhdf_recorder_of_nodes_is_written_as_stations(tmp_path):
+    model = _column(tmp_path)
+    stations = model.recorder.vtkhdf(
+        file_base_name="stations.vtkhdf", resp_types=["disp", "accel"], delta_t=0.01, nodes=[9, 1, 5]
+    )
+    model.process.add_step(stations, "Record the stations")
+    target = tmp_path / "model.femorax.h5"
+    model.export(str(target))
+    with h5py.File(target, "r") as f:
+        group = next(g for g in f["recorders"].values() if g.attrs["file"].startswith("stations"))
+        assert group.attrs["type"] == "VTKHDF"
+        assert group.attrs["responses"] == "disp accel"
+        assert group["nodes"].dtype == np.int32
+        assert group["nodes"][()].tolist() == [9, 1, 5]
+        assert "elements" not in group
+    with pytest.raises(NotImplementedError, match="model.export"):
+        stations.to_tcl()
+
+
+@pytest.mark.parametrize(
+    "options, message",
+    [
+        ({"nodes": []}, "at least one node"),
+        ({"nodes": [1, 2, 1]}, "repeat"),
+        ({"nodes": [1], "resp_types": ["disp", "stress3D6"]}, "nodal fields only"),
+        ({"nodes": [1], "region": 1}, "without region or group"),
+    ],
+)
+def test_a_vtkhdf_recorder_of_nodes_is_checked(tmp_path, options, message):
+    model = _column(tmp_path)
+    arguments = {"file_base_name": "stations.vtkhdf", "resp_types": ["disp"]}
+    arguments.update(options)
+    with pytest.raises(ValueError, match=message):
+        model.recorder.vtkhdf(**arguments)

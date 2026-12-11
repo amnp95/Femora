@@ -609,10 +609,16 @@ class VTKHDFRecorder(Recorder):
                 r_tol_dt: Optional relative tolerance for time step matching.
                 region: Optional region tag, name, or RegionBase instance used to restrict VTKHDF output to one region. If not specified, the entire model will be recorded.
                 group: Optional ElementGroup or element group name used to restrict VTKHDF output.
+                nodes: Optional node tags (stations). The recorder then
+                    records only these nodes, each as a single-point cell,
+                    with nodal fields only. FemoraX only: written by
+                    ``model.export``; the OpenSees Tcl export refuses it.
 
         Raises:
-            ValueError: If file_base_name or resp_types are not specified, or if
-                invalid response types are supplied.
+            ValueError: If file_base_name or resp_types are not specified, if
+                invalid response types are supplied, or if ``nodes`` is empty,
+                repeats a tag, is combined with a region or a group, or comes
+                with an element field.
         """
         super().__init__("VTKHDF", cores=kwargs.get("cores", None))
         self.file_base_name = kwargs.get("file_base_name", "")
@@ -630,6 +636,19 @@ class VTKHDFRecorder(Recorder):
         self.element_group = kwargs.get("group", kwargs.get("element_group", None))
         if self.element_group is not None and not isinstance(self.element_group, (ElementGroup, str)):
             raise TypeError("group must be an ElementGroup instance or an element group name")
+        self.nodes = None if kwargs.get("nodes") is None else [int(n) for n in kwargs["nodes"]]
+        if self.nodes is not None:
+            if not self.nodes:
+                raise ValueError("nodes must name at least one node")
+            if len(set(self.nodes)) != len(self.nodes):
+                raise ValueError("nodes must not repeat a node tag")
+            if self.region is not None or self.element_group is not None:
+                raise ValueError("Use nodes without region or group for VTKHDFRecorder")
+            element_fields = [r for r in kwargs.get("resp_types", []) if r not in ("disp", "vel", "accel")]
+            if element_fields:
+                raise ValueError(
+                    f"A VTKHDF recorder of nodes records nodal fields only (disp, vel, accel), not {element_fields}"
+                )
 
         if not self.file_base_name:
             raise ValueError("File base name must be specified")
@@ -668,6 +687,11 @@ class VTKHDFRecorder(Recorder):
             name = results_folder + name
         file_base_name = name + "." + fileformat
 
+        if self.nodes is not None:
+            raise NotImplementedError(
+                f"VTKHDF recorder {self.tag}: a recorder of nodes has no OpenSees form yet; "
+                "write the model for FemoraX with model.export"
+            )
         cmd = f"recorder vtkhdf {file_base_name}"
         
         # Add optional parameters
@@ -698,7 +722,8 @@ class VTKHDFRecorder(Recorder):
         ``$pid`` included; FemoraX writes one file for the whole model, so
         ``cores`` is not written. A region restricts the recorder to the
         region's elements, which are written as element tags; ghost-node cells
-        are not elements and are left out.
+        are not elements and are left out. Stations are written as the
+        recorder's ``nodes``.
 
         Args:
             out: Group ``/recorders/<tag>`` of the model file.
@@ -720,6 +745,8 @@ class VTKHDFRecorder(Recorder):
             rTolDt=None if self.r_tol_dt is None else float(self.r_tol_dt),
             responses=" ".join(self.resp_types),
         )
+        if self.nodes is not None:
+            out.dataset("nodes", self.nodes, "int32")
         if self.region is not None:
             region_tags = self._resolve_regions(self.region)
             if len(region_tags) != 1:
