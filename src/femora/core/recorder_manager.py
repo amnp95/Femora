@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, Dict, List, Optional, Union
 
 from femora.core.recorder_base import Recorder
@@ -140,6 +141,10 @@ class RecorderManager:
     ) -> NodeRecorder:
         """Create a node recorder.
 
+        Deprecated: the node recorder writes OpenSees text output and is kept
+        for OpenSees runs. Prefer ``vtkhdf``, which OpenSees and FemoraX both
+        write and ``femora.results`` reads.
+
         Args:
             file_name: Optional file path for plain text output.
             xml_file: Optional file path for XML output.
@@ -167,6 +172,12 @@ class RecorderManager:
         """
         from femora.components.recorder.recorders import NodeRecorder
 
+        warnings.warn(
+            "model.recorder.node is deprecated and kept for OpenSees runs; prefer "
+            "model.recorder.vtkhdf, which OpenSees and FemoraX both write.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         recorder = NodeRecorder(
             dofs=dofs,
             resp_type=resp_type,
@@ -322,6 +333,10 @@ class RecorderManager:
     ) -> MPCORecorder:
         """Create an MPCO recorder.
 
+        Deprecated: MPCO output is OpenSees-only and kept for OpenSees runs.
+        Prefer ``vtkhdf``, which OpenSees and FemoraX both write and
+        ``femora.results`` reads.
+
         Args:
             file_name: Output database file name (required).
             node_responses: Optional list of node response variables to record.
@@ -343,6 +358,12 @@ class RecorderManager:
         """
         from femora.components.recorder.recorders import MPCORecorder
 
+        warnings.warn(
+            "model.recorder.mpco is deprecated and kept for OpenSees runs; prefer "
+            "model.recorder.vtkhdf, which OpenSees and FemoraX both write.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         if element_groups is not None and groups is not None:
             raise ValueError("Use only one of groups or element_groups")
         groups = groups if element_groups is None else element_groups
@@ -509,6 +530,9 @@ class RecorderManager:
     ) -> MPCORecorder:
         """Register MPCO output restricted to selected assembled pile parts.
 
+        Deprecated: MPCO output is OpenSees-only and kept for OpenSees runs.
+        Prefer ``pile_vtkhdf``.
+
         Args:
             meshparts (str | MeshPart | Sequence): Part names/objects to select.
             file_name (str): MPCO output file base.
@@ -532,6 +556,12 @@ class RecorderManager:
         """
         from femora.components.recorder.recorders import MPCORecorder
 
+        warnings.warn(
+            "model.recorder.pile_mpco is deprecated and kept for OpenSees runs; prefer "
+            "model.recorder.pile_vtkhdf.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         if node_responses is None:
             node_responses = ["displacement", "velocity", "acceleration"]
         if element_responses is None:
