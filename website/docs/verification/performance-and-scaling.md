@@ -89,8 +89,8 @@ How each number was made:
 
 The same box on one of Vista's Grace-Hopper (`gh`) nodes, run as the scaling
 jobs below run it: the builds the jobs use, one process, `femorax run
---distributed`, and 1 s of shaking (1,120 steps) instead of 2 s. FemoraX only:
-OpenSees was measured on Lonestar6, above. The node has
+--distributed`, and 1 s of shaking (1,120 steps) instead of 2 s. FemoraX only;
+OpenSees and OpenSeesMP on this node are in the next section. The node has
 one GH200: a Grace CPU of 72 cores and an H200 GPU with 96 GB. `stdBrick`, with
 eight integration points, needs about five times the memory of `SSPbrick` per
 element (34 KB against 6.3 KB), so its box has 2 million elements. The raw
@@ -129,6 +129,70 @@ How each number was made:
 | **FemoraX** | commit 7363e22; GCC 13.2, Kokkos 5.1.0 with CUDA 12.6 (8 host threads) or with OpenMP (72 threads, `OMP_PROC_BIND=spread`); Open MPI 5.0.5, parallel HDF5 1.14.6; the force kernel chosen by its auto-tune; one process |
 | **Model files** | `make_box.py box.femorax.h5 --n 316 316 100 --duration 1.0`, and `--n 141 141 100 --element stdBrick` |
 | **Runs** | `mpiexec -n 1 femorax run box.femorax.h5 --distributed`; times from FemoraX's own report |
+
+## OpenSees, OpenSeesMP and FemoraX on one node (Vista)
+
+The Lonestar6 boxes (10,000 and 102,400 elements, 2 s of shaking) on one
+Vista `gh` node, in OpenSees on one Grace core, OpenSeesMP on 8 processes and
+on 72 (every core of the node), and FemoraX on the 72 cores and on the H200.
+OpenSeesMP's script cuts the box into blocks of element columns, one per
+process (`make_box_tcl.py --parts PX PY`); its gravity stage uses the parallel
+profile solver (`system ParallelProfileSPD`: `system Mumps` crashed inside
+MUMPS in this build, on one process too) and its shaking the parallel diagonal
+system (`system MPIDiagonal`). The programs compute the same motion: on the
+10,000-element box OpenSeesMP follows OpenSees within $2 \times 10^{-6}$ of the
+peak displacement (the gravity solves' tolerance), and on the 102,400-element
+box OpenSeesMP and FemoraX give the top's peak displacement (0.297 m), its
+final sideways displacement (0.236 m) and the settlement (0.494 m) to four
+digits. The raw measurements are in
+[`performance-vista-opensees.csv`](../assets/verification/performance-vista-opensees.csv).
+
+Time of one shaking step, in milliseconds:
+
+| Elements | OpenSees, one core | OpenSeesMP, 8 processes | OpenSeesMP, 72 processes | FemoraX, 72 cores | FemoraX, one H200 |
+|---:|---:|---:|---:|---:|---:|
+| 10,000 | 66.6 | 10.5 | 3.20 | 0.483 | 0.429 |
+| 102,400 | | 103.6 | 32.2 | 5.31 | 2.31 |
+
+The gravity stage and the whole run, in seconds:
+
+| Elements | OpenSees, one core | OpenSeesMP, 8 processes | OpenSeesMP, 72 processes | FemoraX, 72 cores | FemoraX, one H200 |
+|---:|---:|---:|---:|---:|---:|
+| 10,000 | 1.0 / 146 | 1.0 / 25 | 1.2 / 11 | 0.7 / 2.5 | 1.2 / 3.3 |
+| 102,400 | | 1,413 / 1,639 | 1,442 / 1,515 | 16.5 / 33.2 | 4.7 / 13.0 |
+
+What the measurements show:
+
+- **A step of the shaking on the same cores.** At 102,400 elements OpenSeesMP
+  takes 32.2 ms a step on the node's 72 cores, FemoraX 5.3 ms on the same
+  cores (6.1 times less) and 2.3 ms on the H200 (14 times less). At 10,000
+  elements the ratios are 6.6 and 7.5.
+- **OpenSeesMP's own scaling.** On the 10,000-element box its step falls from
+  66.6 ms on one core to 10.5 ms on 8 processes (6.3 times) and 3.2 ms on 72
+  (21 times); on the 102,400-element box from 103.6 ms on 8 processes to
+  32.2 ms on 72 (3.2 times for 9 times the processes). FemoraX's advantage on
+  the same cores is the work of a step itself.
+- **The gravity stage.** OpenSeesMP solves it with a direct solver whose
+  matrix gathers on the first process (8.7 GB there, against under 0.5 GB on
+  each of the others): 1,442 s on 72 processes for 288,600 equations, 95 % of
+  the run, and 1,413 s on 8: more processes do not shorten it. FemoraX
+  balances the box by dynamic relaxation in 16.5 s on the same cores and 4.7 s
+  on the H200. The direct solve's cost grows much faster than
+  the model, which is why OpenSees was not run on the larger boxes.
+- **A Grace core against an EPYC core.** OpenSees takes a step of the
+  10,000-element box in 66.6 ms on a Grace core and 107 ms on Lonestar6's
+  EPYC core (different builds: GCC 14.2 with NVPL here, GCC 13.2 with MKL
+  there).
+
+How each number was made:
+
+| | |
+|---|---|
+| **Node** | Vista `gh`: one NVIDIA GH200 (Grace CPU, 72 cores, about 120 GB; H200 GPU, 96 GB) |
+| **OpenSees** | 3.8.0 at commit 93f7e8e (the OpenSees module of the group's Vista installation), GCC 14.2 with NVPL, Open MPI 5.0.5; `OpenSees box.tcl` on one core; `mpirun -np N --map-by core --bind-to core OpenSeesMP box.tcl` |
+| **FemoraX** | commit 7363e22, the builds and settings of "One node (Vista)" above; `mpiexec -n 1 femorax run box.femorax.h5 --distributed` |
+| **Model files** | `make_box.py box.femorax.h5 --n N N 100`; `make_box_tcl.py box.tcl --n N N 100 --dt 9.1954e-4 [--parts 4 2 \| --parts 9 8]` (FemoraX commit 2fb2418 for `--parts`) |
+| **Times** | gravity and shaking from each program's own report; the whole run from the driver's clock (OpenSees: model definition and MPI start included) |
 
 ## Many nodes (Vista)
 
