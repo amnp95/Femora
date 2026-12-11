@@ -16,6 +16,7 @@ import numpy as np
 
 from femora.components.actions.action import RemoveRecordersAction
 from femora.components.analysis.analysis import Analysis
+from femora.components.analysis.stages import DynamicStage, GravityStage, StaticStage
 from femora.components.constraint.mp_constraints import EqualDOF, RigidDiaphragm, RigidLink
 from femora.components.damping.dampings import RayleighDamping, UniformDamping
 from femora.components.element.asd_embedded_node import ASDEmbeddedNodeElement3D
@@ -446,7 +447,8 @@ def _write_process(model: "Model", out: ModelFile) -> None:
     count = 0
     for index, component in enumerate(components):
         if isinstance(component, RemoveRecordersAction) and not any(
-            isinstance(later, Analysis) for later in components[index + 1 :]
+            isinstance(later, (Analysis, GravityStage, StaticStage, DynamicStage))
+            for later in components[index + 1 :]
         ):
             continue
         group = out.group(f"process/{count:06d}", label=steps[index][1] or None)

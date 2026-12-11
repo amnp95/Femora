@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Iterable, Optional, Sequence, Union
 
 from femora.components.actions.action import (
     ExitAction,
@@ -23,9 +23,11 @@ from femora.components.actions.action import (
     WipeAction,
     WipeAnalysisAction,
 )
+from femora.components.actions.activation import ActivateAction, DeactivateAction
 from femora.core.material_base import Material
 
 if TYPE_CHECKING:
+    from femora.core.meshpart_base import MeshPart
     from femora.core.model import Model
 
 
@@ -66,6 +68,8 @@ class ActionManager:
             "update_material_stage_to_elastic",
             "update_material_stage_to_plastic",
             "remove_load_patterns",
+            "activate",
+            "deactivate",
         ],
     }
 
@@ -198,6 +202,76 @@ class ActionManager:
         clear the Python pattern manager when this factory is called.
         """
         return RemoveLoadPatternsAction(self._mesh_maker)
+
+    def activate(
+        self,
+        meshparts: Optional[Union[str, int, "MeshPart", Sequence[Union[str, int, "MeshPart"]]]] = None,
+        elements: Optional[Iterable[int]] = None,
+    ) -> ActivateAction:
+        """Create an action activating parts of the model (FemoraX only for now).
+
+        The elements named are inactive from the start of the analysis until
+        this step, unless a ``deactivate`` step names them first; every other
+        element starts active. Activation is stress-free: the elements start
+        from the current deformed shape of their nodes, with their materials'
+        initial state. A construction sequence is built from it, for example
+        the soil at rest, then piles, cap and building activated and the model
+        brought to rest again.
+
+        Args:
+            meshparts: Mesh parts by object, name or tag, or a sequence of them.
+            elements: Element tags; the union with the parts' elements is used.
+
+        Returns:
+            ActivateAction: Model-aware step, resolved to element tags when the
+            model is exported. Its ``to_tcl`` raises ``NotImplementedError``:
+            OpenSees has no form for it yet; export with ``model.export``.
+
+        Raises:
+            ValueError: Neither mesh parts nor elements, or an unknown mesh part.
+
+        Example:
+            ```python
+            from femora import Model
+
+            model = Model()
+            step = model.actions.activate(elements=[101, 102])
+            model.process.add_step(step, "Build the second lift")
+            ```
+        """
+        return ActivateAction(self._mesh_maker, meshparts=meshparts, elements=elements)
+
+    def deactivate(
+        self,
+        meshparts: Optional[Union[str, int, "MeshPart", Sequence[Union[str, int, "MeshPart"]]]] = None,
+        elements: Optional[Iterable[int]] = None,
+    ) -> DeactivateAction:
+        """Create an action deactivating parts of the model (FemoraX only for now).
+
+        The elements named stop contributing force, mass, weight and damping,
+        so the forces they carried are released onto what remains, as in an
+        excavation. Activated again later, an element starts afresh.
+
+        Args:
+            meshparts: Mesh parts by object, name or tag, or a sequence of them.
+            elements: Element tags; the union with the parts' elements is used.
+
+        Returns:
+            DeactivateAction: Model-aware step, resolved to element tags when
+            the model is exported; FemoraX only, as ``activate``.
+
+        Raises:
+            ValueError: Neither mesh parts nor elements, or an unknown mesh part.
+
+        Example:
+            ```python
+            from femora import Model
+
+            model = Model()
+            model.process.add_step(model.actions.deactivate(elements=[7]), "Excavate")
+            ```
+        """
+        return DeactivateAction(self._mesh_maker, meshparts=meshparts, elements=elements)
 
     def clear(self) -> None:
         """No-op; actions are stateless factories."""

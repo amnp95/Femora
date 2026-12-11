@@ -7,9 +7,10 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Dict, Optional, Union
+from typing import TYPE_CHECKING, Dict, Optional, Sequence, Union
 
 from femora.components.analysis.analysis import Analysis
+from femora.components.analysis.stages import DynamicStage, GravityStage, StaticStage
 from femora.core.analysis.algorithm import Algorithm
 from femora.core.analysis.algorithm_manager import AlgorithmManager
 from femora.core.analysis.constraint_handler import ConstraintHandler
@@ -72,7 +73,9 @@ class AnalysisManager:
     __doc_controls__ = {
         "summary": True,
         "members": [
+            "gravity",
             "static",
+            "dynamic",
             "transient",
             "variable_transient",
             "default_transient",
@@ -143,19 +146,68 @@ class AnalysisManager:
         self._names[analysis.name] = analysis
         return analysis
 
+    def gravity(
+        self,
+        plastic: bool = True,
+        tolerance: Optional[float] = None,
+        opensees: Optional[Sequence[object]] = None,
+    ) -> GravityStage:
+        """Create a stage that brings the model to rest under its permanent loads.
+
+        A purpose stage: it states what the stage is for, and each backend
+        decides how. It balances the model under the loads active at this point
+        of the process (element body forces and the active patterns), then holds
+        them and sets the time to 0. With ``plastic``, materials with an elastic
+        stage are balanced elastic first, then switched to their own law and
+        balanced again. FemoraX balances by dynamic relaxation; OpenSees gets
+        Femora's default procedure (see ``GravityStage``) or ``opensees``.
+
+        Args:
+            plastic: Switch materials with an elastic stage to their own law and
+                balance again.
+            tolerance: FemoraX's largest unbalanced force over the largest
+                applied force, in (0, 1); FemoraX's default (1e-5) when None.
+            opensees: Analyses and actions whose Tcl replaces the default
+                OpenSees procedure, in order.
+
+        Returns:
+            GravityStage: Unregistered process step; add it to ``model.process``.
+
+        Example:
+            ```python
+            from femora import Model
+
+            model = Model()
+            model.process.add_step(model.analysis.gravity(), "The soil at rest")
+            ```
+        """
+        return GravityStage(self._mesh_maker, plastic=plastic, tolerance=tolerance, opensees=opensees)
+
     def static(
         self,
-        name: str,
-        constraint_handler: ConstraintHandler,
-        numberer: Numberer,
-        system: System,
-        algorithm: Algorithm,
-        test: Test,
-        integrator: StaticIntegrator,
-        num_steps: int,
+        name: Optional[str] = None,
+        constraint_handler: Optional[ConstraintHandler] = None,
+        numberer: Optional[Numberer] = None,
+        system: Optional[System] = None,
+        algorithm: Optional[Algorithm] = None,
+        test: Optional[Test] = None,
+        integrator: Optional[StaticIntegrator] = None,
+        num_steps: Optional[int] = None,
         max_retries: int = 10,
-    ) -> Analysis:
-        """Create and register a static Analysis.
+        steps: Optional[int] = None,
+        solution: Optional[str] = None,
+        opensees: Optional[Sequence[object]] = None,
+    ) -> Union[Analysis, StaticStage]:
+        """Create a static Analysis, or a static purpose stage.
+
+        With its components (``name`` to ``num_steps``) this is the detailed
+        OpenSees analysis, registered here. Without them it is a purpose stage
+        that applies loads in ``steps`` equal steps (a pushover, a surcharge):
+        the pseudo-time advances by 1, the active patterns follow their own time
+        series, and the loads are held after it. FemoraX solves each step by
+        Newton or, with ``solution="relaxation"``, by dynamic relaxation;
+        OpenSees gets Femora's default procedure (see ``StaticStage``) or
+        ``opensees``.
 
         Args:
             name: Unique analysis name.
@@ -167,10 +219,48 @@ class AnalysisManager:
             integrator: Static integrator.
             num_steps: Number of static analysis steps.
             max_retries: Same-step retries before reporting failure.
+            steps: Purpose stage only: number of equal load steps.
+            solution: Purpose stage only: FemoraX's ``"newton"`` (its default)
+                or ``"relaxation"``.
+            opensees: Purpose stage only: analyses and actions whose Tcl
+                replaces the default OpenSees procedure.
 
         Returns:
-            The registered Analysis instance.
+            The registered Analysis instance, or an unregistered StaticStage
+            when no component is given.
+
+        Raises:
+            ValueError: If only some components are given, or purpose-stage
+                arguments are mixed with components.
+
+        Example:
+            ```python
+            from femora import Model
+
+            model = Model()
+            model.process.add_step(model.analysis.static(steps=20), "Push")
+            ```
         """
+        components = {
+            "name": name,
+            "constraint_handler": constraint_handler,
+            "numberer": numberer,
+            "system": system,
+            "algorithm": algorithm,
+            "test": test,
+            "integrator": integrator,
+            "num_steps": num_steps,
+        }
+        given = [key for key, value in components.items() if value is not None]
+        if not given:
+            if steps is None:
+                raise ValueError("A static purpose stage needs steps (or give every analysis component)")
+            return StaticStage(self._mesh_maker, steps=steps, solution=solution, opensees=opensees)
+        missing = [key for key, value in components.items() if value is None]
+        if missing:
+            raise ValueError(f"A static analysis needs every component; missing: {', '.join(missing)}")
+        if steps is not None or solution is not None or opensees is not None:
+            raise ValueError("steps, solution and opensees apply to the static purpose stage, without components")
         return self.add(
             Analysis(
                 name=name,
@@ -184,6 +274,47 @@ class AnalysisManager:
                 num_steps=num_steps,
                 max_retries=max_retries,
             )
+        )
+
+    def dynamic(
+        self,
+        final_time: float,
+        scheme: str = "explicit",
+        dt: Optional[float] = None,
+        safety: Optional[float] = None,
+        opensees: Optional[Sequence[object]] = None,
+    ) -> DynamicStage:
+        """Create a stage that runs the model in time to ``final_time``.
+
+        A purpose stage: FemoraX runs the explicit scheme at ``safety`` times
+        the stable step it computes, or with ``scheme="implicit"`` Newmark with
+        Newton at ``dt``. OpenSees gets Femora's default procedure (Newmark with
+        Newton, see ``DynamicStage``) at ``dt``, or at the time step of the
+        model's records when ``dt`` is not given, or ``opensees``.
+
+        Args:
+            final_time: The time at which the stage ends.
+            scheme: FemoraX's scheme, ``"explicit"`` or ``"implicit"``.
+            dt: Time step: FemoraX's for the implicit scheme (required there),
+                and the default OpenSees procedure's.
+            safety: FemoraX's explicit step over the stable step, in (0, 1];
+                FemoraX's default (0.9) when None.
+            opensees: Analyses and actions whose Tcl replaces the default
+                OpenSees procedure, in order.
+
+        Returns:
+            DynamicStage: Unregistered process step; add it to ``model.process``.
+
+        Example:
+            ```python
+            from femora import Model
+
+            model = Model()
+            model.process.add_step(model.analysis.dynamic(final_time=20.0, dt=0.005), "Shake")
+            ```
+        """
+        return DynamicStage(
+            self._mesh_maker, final_time=final_time, scheme=scheme, dt=dt, safety=safety, opensees=opensees
         )
 
     def transient(
