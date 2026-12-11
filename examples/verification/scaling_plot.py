@@ -124,13 +124,19 @@ def draw(runs: list, figure_path: Path) -> None:
     plain = FuncFormatter(lambda value, _: f"{value:,.0f}")
     for axis, name in ((weak, "weak"), (strong, "strong")):
         axis.set_xscale("log", base=2)
-        axis.set_yscale("log")
         axis.set_xticks(sorted({r["nodes"] for r in runs if kind(r) == name}))
         axis.xaxis.set_major_formatter(plain)
         axis.xaxis.set_minor_formatter(NullFormatter())
-        axis.yaxis.set_major_formatter(plain)
-        axis.yaxis.set_minor_formatter(plain)
-        axis.tick_params(axis="y", which="minor", labelsize=8)
+        if name == "strong":
+            # Times falling as 1 / nodes: a log axis shows the ideal as a straight line.
+            axis.set_yscale("log")
+            axis.yaxis.set_minor_formatter(plain)
+            axis.tick_params(axis="y", which="minor", labelsize=8)
+        else:
+            # Times that should stay flat: a linear axis from zero shows the departures at their true size.
+            top = max((r["shaking_ms_per_step"] for r in runs if kind(r) == "weak"), default=1.0)
+            axis.set_ylim(0.0, 1.25 * top)
+        axis.yaxis.set_major_formatter(plain)  # after the scale, which resets the formatters
         axis.set_xlabel("Nodes")
         axis.grid(True, which="major", color="#dddddd", linewidth=0.6)
         for side in ("top", "right"):
