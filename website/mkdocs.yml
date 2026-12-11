@@ -165,6 +165,10 @@ nav:
           - Gallery: verification/index.md
           - 'Elastic Cantilever': verification/elastic-cantilever.md
           - 'Layered Elastic Soil Column': verification/layered-elastic-soil-column.md
+          - 'Nonlinear Layered Soil Column': verification/nonlinear-layered-soil-column.md
+          - 'Steel Braced Frame': verification/braced-frame.md
+          - 'RC Fiber Column': verification/rc-fiber-column.md
+          - 'Staged Construction': verification/staged-construction.md
   - 'Technical Reference':
       - 'Mesh Data Schema': technical-reference/mesh-data-schema.md
   - 'API Reference': reference/

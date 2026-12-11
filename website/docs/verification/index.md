@@ -58,4 +58,68 @@ the numbers shown stay true. The scripts are in
       <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
     </div>
   </a>
+  <a class="learning-card" href="nonlinear-layered-soil-column/">
+    <div class="learning-card__preview">
+      <img src="../assets/verification/nonlinear-soil-column-loop-same-procedure.png" alt="Stress-strain loops of the loose sand, OpenSees and FemoraX">
+    </div>
+    <div class="learning-card__body">
+      <p class="learning-card__sequence">Verification 03</p>
+      <h2>Nonlinear Layered Soil Column</h2>
+      <p>Three sands under a frequency sweep: surface motion and the loose sand's loops.</p>
+      <div class="learning-card__meta" aria-label="Verification metadata">
+        <span>Multi-yield sand</span>
+        <span>Dynamic</span>
+        <span>Site response</span>
+      </div>
+      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
+  <a class="learning-card" href="braced-frame/">
+    <div class="learning-card__preview">
+      <img src="../assets/verification/braced-frame-earthquake.png" alt="Roof displacement of the braced frame under the Kobe record, OpenSees and FemoraX">
+    </div>
+    <div class="learning-card__body">
+      <p class="learning-card__sequence">Verification 04</p>
+      <h2>Steel Braced Frame</h2>
+      <p>Femora's five-storey braced frame: gravity, then the Kobe record or a pushover.</p>
+      <div class="learning-card__meta" aria-label="Verification metadata">
+        <span>Fiber beams</span>
+        <span>Dynamic and static</span>
+        <span>Buildings</span>
+      </div>
+      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
+  <a class="learning-card" href="rc-fiber-column/">
+    <div class="learning-card__preview">
+      <img src="../assets/verification/rc-fiber-column.png" alt="Base shear against top displacement of the RC column, OpenSees and FemoraX">
+    </div>
+    <div class="learning-card__body">
+      <p class="learning-card__sequence">Verification 05</p>
+      <h2>RC Fiber Column</h2>
+      <p>A concrete column under axial load and lateral load cycles.</p>
+      <div class="learning-card__meta" aria-label="Verification metadata">
+        <span>Concrete02 and Steel01</span>
+        <span>Static</span>
+        <span>Fiber sections</span>
+      </div>
+      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
+  <a class="learning-card" href="staged-construction/">
+    <div class="learning-card__preview">
+      <img src="../assets/verification/staged-construction.png" alt="Settlement of a fill built in lifts, FemoraX and the closed form">
+    </div>
+    <div class="learning-card__body">
+      <p class="learning-card__sequence">Verification 06</p>
+      <h2>Staged Construction</h2>
+      <p>A fill built in four lifts against the closed form (FemoraX only).</p>
+      <div class="learning-card__meta" aria-label="Verification metadata">
+        <span>Closed form</span>
+        <span>Activation</span>
+        <span>Staged</span>
+      </div>
+      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
 </div>

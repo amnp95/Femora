@@ -66,7 +66,7 @@ class Backends:
         return folder / "results" / pattern
 
 
-def export_both(model: fm.Model, root: Path, name: str) -> Backends:
+def export_both(model: fm.Model, root: Path, name: str, opensees: bool = True) -> Backends:
     """Write the model for OpenSees (Tcl) and for FemoraX (model file).
 
     The results folder is set to the relative ``results`` before each export, so
@@ -76,6 +76,8 @@ def export_both(model: fm.Model, root: Path, name: str) -> Backends:
         model: The assembled Femora model with its process.
         root: Output folder of the case.
         name: Base name of the two files.
+        opensees: Write the Tcl too; False for a model OpenSees cannot express
+            (staged construction), which FemoraX alone then runs.
 
     Returns:
         Backends: The run folders and file names.
@@ -84,7 +86,8 @@ def export_both(model: fm.Model, root: Path, name: str) -> Backends:
     runs.opensees_dir.mkdir(parents=True, exist_ok=True)
     runs.femorax_dir.mkdir(parents=True, exist_ok=True)
     model.set_results_folder("results")
-    model.export_to_tcl(filename=str(runs.tcl), progress_callback=lambda *_: None)
+    if opensees:
+        model.export_to_tcl(filename=str(runs.tcl), progress_callback=lambda *_: None)
     model.export(str(runs.model_file))
     return runs
 
@@ -114,7 +117,7 @@ def run_both(runs: Backends, opensees: Optional[str] = None, femorax: Optional[s
     opensees = opensees or os.environ.get("FEMORA_OPENSEES")
     femorax = femorax or os.environ.get("FEMORA_FEMORAX")
     ran = {"opensees": False, "femorax": False}
-    if opensees:
+    if opensees and runs.tcl.exists():
         _run([opensees, runs.tcl.name], runs.opensees_dir, runs.opensees_dir / "run.log")
         ran["opensees"] = True
     if femorax:
