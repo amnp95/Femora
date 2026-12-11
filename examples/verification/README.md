@@ -21,3 +21,15 @@ stays true.
 
 `backends.py` holds the steps the cases share: the two exports, the two runs and
 the comparison figure.
+
+| Script | Checked against | Programs |
+|---|---|---|
+| `elastic_cantilever.py` | Euler-Bernoulli's tip deflection | OpenSees, FemoraX |
+| `layered_elastic_soil_column.py` | the analytical transfer function | OpenSees, FemoraX |
+| `nonlinear_layered_soil_column.py` | each other (the same procedure) | OpenSees, FemoraX |
+| `braced_frame.py` | each other (earthquake and pushover) | OpenSees, FemoraX |
+| `rc_fiber_column.py` | each other (the same procedure) | OpenSees, FemoraX |
+| `laterally_loaded_pile.py` | each other: OpenSees' penalty interface approaching FemoraX's exact one | OpenSees, FemoraX |
+| `drm_box.py` | the free field written in the H5DRM file | OpenSees, FemoraX |
+| `staged_construction.py` | the closed form of construction in lifts | FemoraX only |
+| `uniform_damping.py` | the target damping ratio; each other with OpenSees' fit | OpenSees, FemoraX |

@@ -170,6 +170,8 @@ nav:
           - 'RC Fiber Column': verification/rc-fiber-column.md
           - 'Staged Construction': verification/staged-construction.md
           - 'Uniform Damping': verification/uniform-damping.md
+          - 'Laterally Loaded Pile': verification/laterally-loaded-pile.md
+          - 'DRM Box': verification/drm-box.md
   - 'Technical Reference':
       - 'Mesh Data Schema': technical-reference/mesh-data-schema.md
   - 'API Reference': reference/

@@ -138,4 +138,36 @@ the numbers shown stay true. The scripts are in
       <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
     </div>
   </a>
+  <a class="learning-card" href="laterally-loaded-pile/">
+    <div class="learning-card__preview">
+      <img src="../assets/verification/laterally-loaded-pile.png" alt="Displacement and bending moment along a laterally loaded pile, OpenSees at four penalties and FemoraX">
+    </div>
+    <div class="learning-card__body">
+      <p class="learning-card__sequence">Verification 08</p>
+      <h2>Laterally Loaded Pile</h2>
+      <p>The embedded beam interface: OpenSees' penalty approaching FemoraX's exact tie.</p>
+      <div class="learning-card__meta" aria-label="Verification metadata">
+        <span>Soil-structure</span>
+        <span>Embedded beam</span>
+        <span>Static</span>
+      </div>
+      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
+  <a class="learning-card" href="drm-box/">
+    <div class="learning-card__preview">
+      <img src="../assets/verification/drm-box.png" alt="Surface acceleration of a soil box driven by the Domain Reduction Method, OpenSees, FemoraX and the free field">
+    </div>
+    <div class="learning-card__body">
+      <p class="learning-card__sequence">Verification 09</p>
+      <h2>DRM Box</h2>
+      <p>A soil box driven by an H5DRM free field follows the free field in both programs.</p>
+      <div class="learning-card__meta" aria-label="Verification metadata">
+        <span>Soil</span>
+        <span>H5DRM</span>
+        <span>Wave propagation</span>
+      </div>
+      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
 </div>
