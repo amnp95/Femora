@@ -39,7 +39,7 @@ BUILTIN_FAMILIES = {
         "pressure_depend_multi_yield",
         "pressure_independ_multi_yield",
     ],
-    "material.uniaxial": ["elastic", "steel01"],
+    "material.uniaxial": ["elastic", "steel01", "concrete02"],
     "element.beam": ["elastic", "disp", "force", "truss"],
     "element.brick": ["std", "pml3d", "ssp"],
     "element.quad": ["ssp"],

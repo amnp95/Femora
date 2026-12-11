@@ -29,11 +29,13 @@ from femora.components.material.nd import (
     PressureIndependMultiYieldMaterial,
 )
 from femora.components.material.uniaxial import (
+    Concrete02Material,
     ElasticUniaxialMaterial,
     Steel01Material,
 )
 
 __all__ = [
+    "Concrete02Material",
     "DruckerPragerMaterial",
     "ElasticIsotropicMaterial",
     "ElasticUniaxialMaterial",

@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from femora.core.material_manager import MaterialManager
 
 from femora.components.material.uniaxial import (
+    Concrete02Material,
     ElasticUniaxialMaterial,
     Steel01Material,
 )
@@ -35,7 +36,7 @@ class UniaxialMaterialManager:
         ```
     """
 
-    __doc_controls__ = {"summary": True, "members": ["elastic", "steel01"]}
+    __doc_controls__ = {"summary": True, "members": ["elastic", "steel01", "concrete02"]}
 
     def __init__(self, manager: "MaterialManager") -> None:
         self._manager = manager
@@ -130,6 +131,70 @@ class UniaxialMaterialManager:
             a2=a2,
             a3=a3,
             a4=a4,
+        )
+        self._manager.add(material)
+        return material
+
+    def concrete02(
+        self,
+        user_name: str = "Unnamed",
+        *,
+        fc: float | None = None,
+        epsc0: float | None = None,
+        fcu: float | None = None,
+        epscu: float | None = None,
+        rat: float | None = None,
+        ft: float | None = None,
+        Ets: float | None = None,
+        name: str | None = None,
+    ) -> Concrete02Material:
+        """Validate the compression envelope and the optional tension branch.
+
+        Args:
+            user_name: Unique Femora and OpenSees material label surfaced in Tcl.
+            fc: Compressive strength, nonzero; OpenSees takes it as negative.
+            epsc0: Strain at the compressive strength, nonzero.
+            fcu: Crushing (residual) strength.
+            epscu: Strain at the crushing strength.
+            rat: Ratio between the unloading slope at ``epscu`` and the
+                initial slope, non-negative.
+            ft: Tensile strength, non-negative.
+            Ets: Tension softening stiffness, non-negative.
+
+        Raises:
+            ValueError: If ``fc``, ``epsc0``, ``fcu`` or ``epscu`` is missing.
+            ValueError: If a numeric parameter cannot be converted correctly.
+            ValueError: If ``fc`` or ``epsc0`` is zero, or an optional value is negative.
+            ValueError: If only part of ``rat``, ``ft`` and ``Ets`` is provided.
+
+        Returns:
+            material (Concrete02Material): Registered material with a model-local tag.
+
+        Example:
+            ```python
+            from femora import Model
+
+            model = Model()
+            core = model.material.uniaxial.concrete02(
+                user_name="core", fc=-34.5e3, epsc0=-0.002, fcu=-6.9e3, epscu=-0.02,
+                rat=0.1, ft=3.45e3, Ets=1.7e6,
+            )
+            assert core.tag is not None
+            ```
+
+        Note:
+            The keyword-only name alias overrides user_name when non-None.
+            Unknown keywords are rejected; component validation remains authoritative.
+        """
+        material = Concrete02Material(
+            user_name=user_name if name is None else name,
+            fc=fc,
+            epsc0=epsc0,
+            fcu=fcu,
+            epscu=epscu,
+            rat=rat,
+            ft=ft,
+            Ets=Ets,
         )
         self._manager.add(material)
         return material
