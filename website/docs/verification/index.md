@@ -122,4 +122,20 @@ the numbers shown stay true. The scripts are in
       <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
     </div>
   </a>
+  <a class="learning-card" href="uniform-damping/">
+    <div class="learning-card__preview">
+      <img src="../assets/verification/uniform-damping-10hz.png" alt="Free vibration of a 10 Hz oscillator with Uniform damping, OpenSees and FemoraX">
+    </div>
+    <div class="learning-card__body">
+      <p class="learning-card__sequence">Verification 07</p>
+      <h2>Uniform Damping</h2>
+      <p>Two oscillators at 1 and 10 Hz: OpenSees' filter fit and FemoraX's.</p>
+      <div class="learning-card__meta" aria-label="Verification metadata">
+        <span>Damping</span>
+        <span>Free vibration</span>
+        <span>Beams</span>
+      </div>
+      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
 </div>

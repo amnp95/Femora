@@ -103,13 +103,15 @@ def _run(command: list, cwd: Path, log: Path) -> None:
         raise RuntimeError(f"{command[0]} failed with exit code {completed.returncode}:\n" + "\n".join(tail))
 
 
-def run_both(runs: Backends, opensees: Optional[str] = None, femorax: Optional[str] = None) -> dict:
+def run_both(runs: Backends, opensees: Optional[str] = None, femorax: Optional[str] = None,
+             backends: tuple = ("opensees", "femorax")) -> dict:
     """Run OpenSees and FemoraX on the case's two files when they are configured.
 
     Args:
         runs: The case's run folders, from ``export_both``.
         opensees: OpenSees executable; ``FEMORA_OPENSEES`` when None.
         femorax: FemoraX executable; ``FEMORA_FEMORAX`` when None.
+        backends: The programs to run, of ``"opensees"`` and ``"femorax"``.
 
     Returns:
         dict: For each backend, True when it ran now, False when skipped.
@@ -117,10 +119,10 @@ def run_both(runs: Backends, opensees: Optional[str] = None, femorax: Optional[s
     opensees = opensees or os.environ.get("FEMORA_OPENSEES")
     femorax = femorax or os.environ.get("FEMORA_FEMORAX")
     ran = {"opensees": False, "femorax": False}
-    if opensees and runs.tcl.exists():
+    if opensees and runs.tcl.exists() and "opensees" in backends:
         _run([opensees, runs.tcl.name], runs.opensees_dir, runs.opensees_dir / "run.log")
         ran["opensees"] = True
-    if femorax:
+    if femorax and "femorax" in backends:
         _run([femorax, "run", runs.model_file.name], runs.femorax_dir, runs.femorax_dir / "run.log")
         ran["femorax"] = True
     return ran
