@@ -470,6 +470,18 @@ def test_export_writes_uniform_damping_and_drm_patterns(tmp_path):
         assert "transform" not in untransformed and "origin" not in untransformed
 
 
+def test_uniform_damping_writes_its_fit_when_given(tmp_path):
+    model = _column(tmp_path)
+    damping = model.damping.uniform(dampingRatio=0.05, freql=0.1, freq2=10.0, fit="opensees")
+    model.region.get("soil_region").damping = damping
+    model.export()
+    with h5py.File(tmp_path / "femorax_export_test.femorax.h5", "r") as f:
+        assert f["damping/uniform/000000"].attrs["fit"] == "opensees"
+    assert damping.to_tcl() == f"damping Uniform {damping.tag} 0.05 0.1 10.0"
+    with pytest.raises(ValueError, match="fit should be"):
+        model.damping.uniform(dampingRatio=0.05, freql=0.1, freq2=10.0, fit="sw4")
+
+
 def test_uniform_damping_with_a_zero_ratio_writes_nothing(tmp_path):
     model = _column(tmp_path)
     model.region.get("soil_region").damping = model.damping.uniform(dampingRatio=0.0, freql=0.1, freq2=10.0)

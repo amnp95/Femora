@@ -434,6 +434,7 @@ class UniformDamping(Damping):
         Td: Optional[float] = None,
         tsTagScaleFactorVsTime: Optional[int] = None,
         user_name: Optional[str] = None,
+        fit: Optional[str] = None,
     ):
         """Create a uniform damping model.
 
@@ -445,9 +446,14 @@ class UniformDamping(Damping):
             Td: Optional deactivation time in seconds.
             tsTagScaleFactorVsTime: Optional time series tag for scaling damping.
             user_name: Optional unique name for the damping object.
+            fit: Optional FemoraX filter fit, ``"femorax"`` (FemoraX's default:
+                the measured damping ratio is ``dampingRatio`` over the band)
+                or ``"opensees"`` (OpenSees' weights). OpenSees always uses
+                its own fit; the Tcl command does not carry this option.
 
         Raises:
             ValueError: If dampingRatio, freql, or freq2 parameters are invalid.
+            ValueError: If fit is not ``"femorax"`` or ``"opensees"``.
         """
         dampingRatio = _coerce_float(dampingRatio, "dampingRatio")
         freql = _coerce_float(freql, "freql")
@@ -464,6 +470,8 @@ class UniformDamping(Damping):
             raise ValueError("freql should be greater than 0")
         if freq2 <= 0 or freq2 <= freql:
             raise ValueError("freq2 should be greater than 0 and greater than freql")
+        if fit is not None and fit not in ("femorax", "opensees"):
+            raise ValueError("fit should be 'femorax' or 'opensees'")
 
         super().__init__(user_name=user_name)
         self.dampingRatio = dampingRatio
@@ -472,6 +480,7 @@ class UniformDamping(Damping):
         self.Ta = Ta
         self.Td = Td
         self.tsTagScaleFactorVsTime = tsTagScaleFactorVsTime
+        self.fit = fit
 
     def __str__(self) -> str:
         res = super().__str__()
@@ -505,14 +514,14 @@ class UniformDamping(Damping):
         """Write this damping into a region's group of a FemoraX model file.
 
         The exporter adds the region's elements. The activation and
-        deactivation times and the scaling time series are written only when
-        set.
+        deactivation times, the scaling time series and the fit are written
+        only when set.
 
         Note:
             FemoraX fits the filters so that the measured damping ratio is
             ``dampingRatio`` over the band, where OpenSees' fit gives less
-            towards ``freq2``; the model file's ``fit`` attribute is left at
-            FemoraX's default.
+            towards ``freq2``; without ``fit`` the model file keeps FemoraX's
+            default, and ``fit="opensees"`` reproduces an OpenSees run.
 
         Args:
             out: Group ``/damping/uniform/<index>`` of the model file.
@@ -524,6 +533,7 @@ class UniformDamping(Damping):
             activate_time=self.Ta,
             deactivate_time=self.Td,
             factor_series=self.tsTagScaleFactorVsTime,
+            fit=self.fit,
         )
 
     @staticmethod

@@ -217,6 +217,7 @@ class DampingManager:
         Td: float | None = None,
         tsTagScaleFactorVsTime: int | None = None,
         user_name: str | None = None,
+        fit: str | None = None,
     ) -> UniformDamping:
         """Create a uniform damping model.
 
@@ -228,9 +229,12 @@ class DampingManager:
             Td: Optional deactivation time in seconds.
             tsTagScaleFactorVsTime: Optional time series tag for scaling damping.
             user_name: Optional unique name for the damping object.
+            fit: Optional FemoraX filter fit, ``"femorax"`` (FemoraX's default)
+                or ``"opensees"``; OpenSees always uses its own fit.
 
         Raises:
             ValueError: If dampingRatio, freql, or freq2 parameters are invalid.
+            ValueError: If fit is not ``"femorax"`` or ``"opensees"``.
 
         Returns:
             component (UniformDamping): Registered definition; no solver is launched.
@@ -245,6 +249,7 @@ class DampingManager:
             Td=Td,
             tsTagScaleFactorVsTime=tsTagScaleFactorVsTime,
             user_name=user_name,
+            fit=fit,
         )
         self.add(component)
         return component
