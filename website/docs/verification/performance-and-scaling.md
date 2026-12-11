@@ -196,6 +196,47 @@ How each number was made:
 
 ## Many nodes (Vista)
 
-The weak and strong scaling runs on Vista's Grace-Hopper (`gh`, one H200 a
-node) and Grace-Grace (`gg`, 144 cores a node) nodes, up to 500 million
-elements, are to come.
+The box of "One node (Vista)", 1 s of shaking, on Vista's Grace-Hopper (`gh`,
+one H200 a node) and Grace-Grace (`gg`, two Grace CPUs, 144 cores a node)
+nodes, one process a node, `femorax run --distributed` (each process reads,
+cuts and numbers its own part of the model). Weak scaling keeps the elements
+per node fixed (10 million on a `gh` node, 25 million on a `gg` node), so the
+ideal is a flat line; strong scaling runs one box of 500 million elements on
+more nodes, so the ideal halves the step with twice the nodes. The raw
+measurements, each job's energy from Slurm included, are in
+[`performance-vista-scaling.csv`](../assets/verification/performance-vista-scaling.csv).
+*Interim: the `gh` strong-scaling runs (500 million elements on 50 and 64
+nodes), the `gh` weak point at 32 nodes and `stdBrick` on 64 `gh` nodes are
+still to come.*
+
+![Weak scaling on gh and gg nodes, and strong scaling of 500 million elements](../assets/verification/performance-vista-scaling.png)
+
+| Run | Partition | Nodes | Elements | Shaking step (ms) | Efficiency or speed-up | Node-hours per simulated second |
+|---|---|---:|---:|---:|---:|---:|
+| weak | gh | 1 | 9,985,600 | 232.0 | 1.00 | 0.07 |
+| weak | gh | 2 | 19,980,900 | 237.4 | 0.98 | 0.15 |
+| weak | gh | 4 | 39,942,400 | 242.1 | 0.96 | 0.30 |
+| weak | gh | 8 | 79,923,600 | 243.1 | 0.95 | 0.61 |
+| weak | gh | 16 | 160,022,500 | 248.0 | 0.94 | 1.23 |
+| weak | gg | 1 | 25,000,000 | 567.5 | 1.00 | 0.18 |
+| weak | gg | 2 | 49,984,900 | 623.5 | 0.91 | 0.39 |
+| weak | gg | 4 | 100,000,000 | 557.8 | 1.02 | 0.69 |
+| weak | gg | 8 | 199,939,600 | 630.3 | 0.90 | 1.57 |
+| weak | gg | 16 | 400,000,000 | 586.3 | 0.97 | 2.92 |
+| strong | gg | 20 | 499,969,600 | 703.0 | the base | 4.37 |
+| strong | gg | 32 | 499,969,600 | 410.7 | 1.71 for 1.60 x the nodes | 4.09 |
+| stdBrick | gg | 32 | 160,022,500 | 616.8 |  | 6.14 |
+
+What the measurements show so far:
+
+- **Weak scaling holds.** From 1 to 16 nodes, a model 16 times larger takes a
+  step within 7 % of one node's time on the H200s (efficiency 0.94) and
+  within 11 % on the Grace nodes (0.97 at 16 nodes; the `gg` runs scatter by
+  about 6 % from job to job, the 2-node run slower in gravity and shaking
+  alike with a balanced cut).
+- **Half a billion fully plastic elements** ran on 32 `gg` nodes in 32
+  minutes (gravity, the switch to plastic and 1 s of shaking), 99 GB of
+  memory a node, and on 20 nodes in 47 minutes.
+- **A `gg` node and a `gh` node do about the same work** on this model: about
+  23 ms a step per million elements (a `gg` node holds 2.5 times the
+  elements of an H200).
