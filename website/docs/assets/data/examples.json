@@ -45,7 +45,7 @@
     {
       "slug": "nonlinear-layered-soil-column",
       "title": "Nonlinear Layered Soil Column",
-      "summary": "Stage multi-yield soil materials under gravity, activate plasticity, and inspect amplification and hysteresis.",
+      "summary": "Track surface acceleration and shear stress–strain loops in loose sand during a frequency sweep.",
       "preview": "../assets/viewer/viewer.html?scene=../scenes/soil-column.js&variant=nonlinear&preview=1",
       "previewTitle": "Nonlinear layered soil-column preview",
       "categories": ["Site Response", "Nonlinear Analysis"],

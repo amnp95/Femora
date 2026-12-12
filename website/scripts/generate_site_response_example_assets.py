@@ -10,11 +10,8 @@
 import argparse
 from itertools import product
 import json
-import os
 from pathlib import Path
 import runpy
-import tempfile
-from unittest.mock import patch
 
 import numpy as np
 
@@ -125,18 +122,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    # The nonlinear example also writes Tcl. Isolate it and disable solver execution.
-    previous = Path.cwd()
-    with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ):
-        os.environ.pop("FEMORA_OPENSEES", None)
-        os.environ.setdefault("FEMORA_MOTIONS_DIR", str(ROOT / "examples/inputs/motions"))
-        try:
-            os.chdir(folder)
-            elastic = runpy.run_path(str(SOURCE / "layered_elastic_soil_column.py"))
-            nonlinear = runpy.run_path(str(SOURCE / "nonlinear_layered_soil_column.py"))
-            data = column_data(elastic, nonlinear)
-        finally:
-            os.chdir(previous)
+    # Both examples assemble on import and run only as scripts.
+    elastic = runpy.run_path(str(SOURCE / "layered_elastic_soil_column.py"))
+    nonlinear = runpy.run_path(str(SOURCE / "nonlinear_layered_soil_column.py"))
+    data = column_data(elastic, nonlinear)
     assets = {"mesh.json": json.dumps(data, separators=(",", ":"), allow_nan=False) + "\n",
               "profile.svg": preview(data)}
     for filename, content in assets.items():

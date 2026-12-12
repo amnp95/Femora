@@ -107,3 +107,8 @@ files without running either model. Use `variant=elastic` or
 `variant=nonlinear` with the shared `soil-column.js` scene. Gallery cards add
 `preview=1` to fit the mesh to the card and hide the controls. The full
 viewer uses `assets/examples/soil-column/profile.svg` as a fallback.
+
+Run `python scripts/nonlinear_soil_column_plots.py` to refresh the nonlinear
+response plots with Femora. Add `--check` to compare a new run with the
+published data. The loop follows the recorder order so unloading paths are
+preserved. The TACC comparisons are separate from these generated plots.

@@ -13,7 +13,7 @@ of the reference peak unless the row specifies another reference.
 |---|---|---:|
 | [Elastic cantilever](../tutorials/elastic-cantilever.md) | Tip deflection against beam theory | $1.2 \times 10^{-15}$ |
 | [Layered elastic soil column](../examples/layered-elastic-soil-column.md#comparison) | Surface acceleration against OpenSees, matched Newmark steps | $2 \times 10^{-10}$ |
-| [Nonlinear layered soil column](nonlinear-layered-soil-column.md) | Surface acceleration against OpenSees, matched procedure | $6.3 \times 10^{-4}$ |
+| [Nonlinear layered soil column](../examples/nonlinear-layered-soil-column.md#comparison) | Surface acceleration against OpenSees, matched procedure | $6.3 \times 10^{-4}$ |
 | [Steel braced frame](braced-frame.md) | Earthquake roof displacement against OpenSees, matched procedure | $1.2 \times 10^{-7}$ |
 | [RC fiber column](rc-fiber-column.md) | Top displacement against OpenSees, matched procedure | $6.5 \times 10^{-11}$ |
 | [Staged construction](staged-construction.md) | Settlement over four lifts against the closed form | $3.8 \times 10^{-11}$ |
