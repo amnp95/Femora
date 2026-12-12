@@ -37,34 +37,37 @@ function scale(values, start, end, ticks) {
 
 const format = value => String(Number(value.toPrecision(6))).replace("-", "−");
 
-function draw(host, plot) {
+function draw(host, plot, width = 500, height = 306) {
   const points = plot.series.flatMap(series => series.points);
   if (!points.length || !points.every(p => p.length === 2 && p.every(Number.isFinite))) {
     throw Error("Expected finite coordinate pairs");
   }
   const preview = host.hasAttribute("preview");
-  const x = scale(points.map(p => p[0]), 65, 475, plot.xTicks);
-  const y = scale(points.map(p => p[1]), 244, 20, plot.yTicks);
+  const fixedHeight = host.hasAttribute("height");
+  const left = fixedHeight ? 74 : 65, right = width - 25;
+  const top = 20, bottom = height - (fixedHeight ? 48 : 62);
+  const x = scale(points.map(p => p[0]), left, right, plot.xTicks);
+  const y = scale(points.map(p => p[1]), bottom, top, plot.yTicks);
   const fragment = document.createDocumentFragment();
   const legend = document.createElement("div");
   legend.className = "plot-legend";
-  if (!preview) fragment.append(legend);
+  if (!preview && (!fixedHeight || plot.series.length > 1)) fragment.append(legend);
   const chart = svg(fragment, "svg", {
-    viewBox: "0 0 500 306", role: "img", "aria-label": plot.y + " versus " + plot.x
+    viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": plot.y + " versus " + plot.x
   });
   const grid = svg(chart, "g", {stroke: "currentColor"});
   for (const v of x.ticks) {
     const px = x.project(v);
-    svg(grid, "path", {"stroke-opacity": v === 0 ? .45 : .16, d: `M${px} 20V244`});
-    svg(chart, "text", {x: px, y: 266}, format(v));
+    svg(grid, "path", {"stroke-opacity": v === 0 ? .45 : .16, d: `M${px} ${top}V${bottom}`});
+    svg(chart, "text", {x: px, y: bottom + 22}, format(v));
   }
   for (const v of y.ticks) {
     const py = y.project(v);
-    svg(grid, "path", {"stroke-opacity": v === 0 ? .45 : .16, d: `M65 ${py}H475`});
-    svg(chart, "text", {x: 56, y: py + 5, "text-anchor": "end"}, format(v));
+    svg(grid, "path", {"stroke-opacity": v === 0 ? .45 : .16, d: `M${left} ${py}H${right}`});
+    svg(chart, "text", {x: left - 9, y: py + 5, "text-anchor": "end"}, format(v));
   }
-  svg(chart, "text", {x: 270, y: 295}, plot.x);
-  svg(chart, "text", {transform: "translate(16 132) rotate(-90)"}, plot.y);
+  svg(chart, "text", {x: (left + right) / 2, y: height - 11}, plot.x);
+  svg(chart, "text", {transform: `translate(16 ${(top + bottom) / 2}) rotate(-90)`}, plot.y);
 
   const samples = [];
   plot.series.forEach(({label, kind, points}, i) => {
@@ -145,10 +148,27 @@ customElements.define("femora-plot", class extends HTMLElement {
     panel.addEventListener("toggle", reveal);
   }
 
+  disconnectedCallback() {
+    this.observer?.disconnect();
+  }
+
   async renderPlot() {
     try {
       const data = await load(this.getAttribute("src"));
-      draw(this, data[this.getAttribute("name")]);
+      const plot = data[this.getAttribute("name")];
+      if (!this.hasAttribute("height")) return draw(this, plot);
+
+      // Recompute coordinates when a hidden tab opens or the column resizes.
+      const height = Math.max(180, Number(this.getAttribute("height")) || 180);
+      let previousWidth = 0;
+      this.observer = new ResizeObserver(([entry]) => {
+        const width = Math.round(entry.contentRect.width);
+        if (width && width !== previousWidth) {
+          draw(this, plot, Math.max(width, 320), height);
+          previousWidth = width;
+        }
+      });
+      this.observer.observe(this);
     } catch (error) {
       // Keep the author's text alternative visible when a plot cannot load.
       console.error("Cannot display Femora plot", error);

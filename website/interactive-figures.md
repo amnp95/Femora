@@ -41,7 +41,11 @@ element per plot. These paths assume a page under `tutorials/<name>/`.
 ```
 
 Choose `compact` (380 px), `standard` (500 px, default) or `wide` (760 px).
-Use the CSS variable `--plot-width` for a custom maximum. The text inside
+Use `size="full"` to fill the available column or the CSS variable
+`--plot-width` for a custom maximum. For a long time history, combine
+`size="full" height="190"` to keep the chart shallow as the page widens.
+Height is in pixels with a minimum of 180. Omit it to scale both axes together.
+The text inside
 the element describes the result if JavaScript or the data is unavailable.
 Hover over a curve or focus the plot and use the left and right arrow keys
 to inspect samples.

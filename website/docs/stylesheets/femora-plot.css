@@ -22,6 +22,11 @@ femora-plot {
 
 femora-plot[size="compact"] { --plot-width: 380px; }
 femora-plot[size="wide"] { --plot-width: 760px; }
+femora-plot[size="full"] { --plot-width: 100%; }
+femora-plot[height] { margin: .25rem auto; }
+femora-plot[height] svg { font-size: 13px; }
+femora-plot[height] polyline { stroke-width: 1.2; }
+femora-plot[height] output { min-height: 1.4em; }
 femora-plot svg {
     display: block;
     width: 100%;

@@ -3,6 +3,13 @@ site_url: https://femora.io/docs/
 repo_url: https://github.com/GeotechUW/Femora
 repo_name: GeotechUW/Femora
 
+# Retain archived soil-column figures in the repository only.
+exclude_docs: |
+  assets/examples/layered-elastic-soil-column/frequency-sweep.png
+  assets/examples/layered-elastic-soil-column/transfer-function-comparison.png
+  assets/verification/layered-elastic-soil-column-same-procedure.png
+  assets/verification/layered-elastic-soil-column-own-defaults.png
+
 theme:
   name: material
   logo: assets/femora-logo.svg

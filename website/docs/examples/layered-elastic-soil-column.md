@@ -46,16 +46,14 @@ increases in frequency, exciting several modes of the soil column in one run.
 ??? example "Explore the input sweep"
     === "Applied motion"
 
-        <femora-plot src="../../assets/examples/layered-elastic-soil-column/sweep.json" name="sweep" size="wide">Horizontal base acceleration over the 50 s analysis.</femora-plot>
+        <femora-plot src="../../assets/examples/layered-elastic-soil-column/sweep.json" name="sweep" size="full" height="190">Horizontal base acceleration over the 50 s analysis.</femora-plot>
 
     === "3 to 12 seconds"
 
-        <femora-plot src="../../assets/examples/layered-elastic-soil-column/sweep.json" name="detail">The cycles get shorter as the frequency increases.</femora-plot>
+        <femora-plot src="../../assets/examples/layered-elastic-soil-column/sweep.json" name="detail" size="full" height="190">The cycles get shorter as the frequency increases.</femora-plot>
 
     The plot keeps the minimum and maximum in each short time window.
     The solver uses the full input record.
-
-    [View the original sweep figure](../assets/examples/layered-elastic-soil-column/frequency-sweep.png)
 
 ## Build the model
 
@@ -194,8 +192,7 @@ most closely when they use the same integration scheme and time step.
 <femora-plot src="../../assets/examples/layered-elastic-soil-column/comparison.json" name="comparison" size="wide">FemoraX and OpenSees peak at 3.52 Hz. The analytical peak is at 3.55 Hz.</femora-plot>
 
 The lines show the default FemoraX run and the analytical solution.
-The four markers show the published OpenSees peaks. The original plots
-below include the complete OpenSees curves.
+The four markers show the published OpenSees peaks.
 
 **Matched time integration**
 
@@ -208,8 +205,6 @@ peak**. The automated check allows $10^{-6}$ of that peak.
 model.analysis.dynamic(final_time=50.0, scheme="implicit", dt=0.001)
 ```
 
-[View the original matched-step comparison](../assets/verification/layered-elastic-soil-column-same-procedure.png)
-
 **Default time integration**
 
 With `model.analysis.dynamic(final_time=50.0)`, OpenSees uses the implicit
@@ -217,8 +212,6 @@ scheme at the record’s 0.001 s interval. FemoraX uses explicit central
 differences at 0.9 of the stable step, about 0.00075 s. The largest
 difference in relative surface acceleration rose to **2.2% of the peak**
 ($2.2 \times 10^{-2}$). The shift is clearest at the fourth resonance.
-
-[View the original default-step comparison](../assets/verification/layered-elastic-soil-column-own-defaults.png)
 
 **Resonance peaks**
 
@@ -233,8 +226,6 @@ frequencies are within 1.4% of the analytical values.
 | 2 | 9.10 Hz, 12.0 | 9.06 Hz, 12.0 | 9.06 Hz, 12.0 | 9.06 Hz, 11.9 |
 | 3 | 15.65 Hz, 5.41 | 15.58 Hz, 5.38 | 15.58 Hz, 5.38 | 15.58 Hz, 5.38 |
 | 4 | 21.00 Hz, 3.20 | 20.72 Hz, 3.13 | 20.72 Hz, 3.13 | 20.86 Hz, 3.15 |
-
-[View the original numerical and analytical comparison](../assets/examples/layered-elastic-soil-column/transfer-function-comparison.png).
 
 **Reproduce the comparison**
 
