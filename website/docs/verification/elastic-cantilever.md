@@ -6,8 +6,8 @@ icon: material/file-document-outline
 # Elastic Cantilever
 
 Build a 4 m cantilever, apply a 1 kN downward load at its free end, and
-check the tip displacement against the Euler-Bernoulli solution. You can
-run the same Femora model with OpenSees, FemoraX, or both.
+check the tip displacement against the Euler-Bernoulli solution. Femora runs the model locally. You can also export it to OpenSees
+for an independent comparison.
 
 <div class="tutorial-actions" markdown>
 [:material-code-braces: View source](#full-script){ .tutorial-action .tutorial-action--source }
@@ -37,21 +37,16 @@ the tip moves in the negative global Z direction.
 
 ## Run The Example
 
-From the Femora repository, set the path to each solver you want to run.
-You can omit either export command below.
+With Femora and its bundled solver installed, run the example from the
+repository root.
 
 ```bash
-export FEMORA_OPENSEES=/path/to/OpenSees
-export FEMORA_FEMORAX=/path/to/femorax
 python examples/verification/elastic_cantilever.py
 ```
 
-Look in `example_outputs/verification/elastic_cantilever/` under your current
-directory. Each solver has its own input file, log and `results/` folder.
-The script saves the comparison as `elastic_cantilever.png`.
-
-If you leave a solver unset, the script can still plot its previous results.
-Run both solvers again after changing the model, or use a fresh working directory.
+Each run gets a new folder under `example_outputs/verification/elastic_cantilever/`.
+The script prints the path to `results.json` and saves the comparison plot
+as `elastic_cantilever.png` in the example directory.
 
 ## Walk Through The Model
 
@@ -111,23 +106,30 @@ stage, the beam carries half the final load.
 --8<-- "examples/verification/elastic_cantilever.py:process"
 ```
 
-## Export And Run The Model
-
-Both exports use the same assembled mesh and process. Each solver runs
-in its own folder, so the relative recorder path `results` keeps their
-outputs separate.
-
-```python
---8<-- "examples/verification/elastic_cantilever.py:export"
-```
-
-OpenSees reads the Tcl file directly. The FemoraX command takes `run`
-followed by the HDF5 model file. The script captures each solver's
-output in `run.log`.
+## Run The Model
 
 ```python
 --8<-- "examples/verification/elastic_cantilever.py:run"
 ```
+
+Femora exports the model, runs FemoraX and returns a description of the
+completed run. You can inspect `results.log_file` or `results[recorder].path`
+without reading the mesh or displacement history.
+
+## Read The Tip Displacement
+
+This model has one recorder, so `results.open()` selects it automatically.
+The tip is at the end of the beam along global X. Read its vertical motion
+using the Z component.
+
+```python
+--8<-- "examples/verification/elastic_cantilever.py:read"
+```
+
+To reopen a saved run later, pass its manifest path to `fm.results.load()`.
+For models with several recorders, select one by name before opening it,
+for example `results["cantilever"].open()`. Each recorder can have its own
+mesh, fields and sampling interval.
 
 ## Verify The Tip Displacement
 
@@ -144,7 +146,19 @@ difference by the magnitude of the full-load displacement.
 --8<-- "examples/verification/elastic_cantilever.py:verify"
 ```
 
+??? example "Reproduce the OpenSees comparison"
+    Set `FEMORA_OPENSEES` to an OpenSees executable with VTKHDF support and
+    run the script again. The optional section exports the same model to
+    Tcl and invokes OpenSees in a separate folder.
+
+    ```python
+    --8<-- "examples/verification/elastic_cantilever.py:opensees"
+    ```
+
 ## Results
+
+The published comparison below includes both solvers. A default local run
+plots the FemoraX response and the analytical solution.
 
 ![Tip load against tip deflection](../assets/verification/elastic-cantilever.png)
 

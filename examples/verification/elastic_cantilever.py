@@ -7,8 +7,8 @@
 
 """Check a cantilever's vertical displacement at each load increment.
 
-Set FEMORA_OPENSEES or FEMORA_FEMORAX to run a solver, or set both to
-compare their results with the Euler-Bernoulli solution.
+Femora runs the model locally. Set FEMORA_OPENSEES for an additional
+comparison with an external OpenSees executable.
 """
 
 # 1. Define the cantilever in metres, newtons and pascals.
@@ -38,7 +38,7 @@ OUTPUT_DIR = Path("example_outputs") / "verification" / "elastic_cantilever"
 
 # 2. Give each element the same section and local axes.
 # --8<-- [start:model]
-model = fm.Model(model_name="elastic_cantilever")
+model = fm.Model(model_name="elastic_cantilever", model_path=str(OUTPUT_DIR))
 section = model.section.beam.elastic(
     user_name="cantilever_section",
     E=ELASTIC_MODULUS,
@@ -93,7 +93,7 @@ load.add_load.node(node_mask=tip, values=[0.0, 0.0, TIP_LOAD, 0.0, 0.0, 0.0])
 # 5. Start recording before applying the load in equal increments.
 # --8<-- [start:process]
 recorder = model.recorder.vtkhdf(
-    file_base_name="cantilever.vtkhdf",
+    name="cantilever",
     resp_types=["disp"],
 )
 model.process.add_step(load, "The tip load")
@@ -102,75 +102,66 @@ model.process.add_step(model.analysis.static(steps=STEPS), "Apply the load in eq
 # --8<-- [end:process]
 
 
-# 6. Keep the recorder files separate for the two solvers.
-# --8<-- [start:export]
-opensees_dir = OUTPUT_DIR.resolve() / "opensees"
-femorax_dir = OUTPUT_DIR.resolve() / "femorax"
-for folder in (opensees_dir, femorax_dir):
-    (folder / "results").mkdir(parents=True, exist_ok=True)
-
-model.set_results_folder("results")
-tcl_file = opensees_dir / "elastic_cantilever.tcl"
-model_file = femorax_dir / "elastic_cantilever.femorax.h5"
-
-model.export_to_tcl(filename=str(tcl_file), progress_callback=lambda *_: None)
-model.export(str(model_file))
-# --8<-- [end:export]
-
-
-# 7. Run each configured solver from its own directory.
+# 6. Run the analysis and read the vertical displacement at the tip.
 # --8<-- [start:run]
-opensees = os.environ.get("FEMORA_OPENSEES")
-femorax = os.environ.get("FEMORA_FEMORAX")
-
-for folder, command in [
-    (opensees_dir, [opensees, tcl_file.name]),
-    (femorax_dir, [femorax, "run", model_file.name]),
-]:
-    if not command[0]:
-        continue
-
-    log = folder / "run.log"
-    with log.open("w") as output:
-        result = subprocess.run(command, cwd=folder, stdout=output, stderr=subprocess.STDOUT)
-
-    # OpenSees can report an analysis error and still return zero.
-    messages = log.read_text()
-    if result.returncode or "FEMORA_PROGRESS|ERROR" in messages:
-        print("\n".join(messages.splitlines()[-15:]))
-        raise RuntimeError(f"{folder.name} failed. See {log}")
+results = model.run()
 # --8<-- [end:run]
 
+# --8<-- [start:read]
+with results.open() as response:
+    tip_node = response.nearest_point((LENGTH, 0.0, 0.0), tolerance=1.0e-6)
+    load_factor = response.times
+    displacement = response.point_history("displacement", tip_node, component="z")
 
-# 8. Compare each recorded displacement with the exact load path.
+print(f"  Tip displacement {displacement[-1]:.12e} m")
+print(f"  Saved run {results.manifest}")
+# --8<-- [end:read]
+
+
+# 7. Check all increments against the Euler-Bernoulli solution.
 # --8<-- [start:verify]
 exact = TIP_LOAD * LENGTH**3 / (3.0 * ELASTIC_MODULUS * SECOND_MOMENT)
-failed = False
-curves = []
-
-for folder in (opensees_dir, femorax_dir):
-    backend = folder.name
-    pattern = folder / "results" / "cantilever*.vtkhdf"
-    if not list(pattern.parent.glob(pattern.name)):
-        print(f"  {backend:8s}: not run")
-        continue
-
-    with fm.results.open(str(pattern)) as results:
-        tip_node = results.nearest_point((LENGTH, 0.0, 0.0), tolerance=1.0e-6)
-        load_factor = np.asarray(results.times)
-        displacement = np.asarray(results.point_history("displacement", tip_node, component="z"))
-
-    analytical = exact * load_factor
-    error = np.max(np.abs(displacement - analytical)) / abs(exact)
-    failed |= error > TOLERANCE
-    print(f"  {backend:8s}: tip {displacement[-1]:.12e} m, P L^3 / (3 E I) {exact:.12e} m, error {error:.1e}")
-    curves.append((backend, -1.0e3 * displacement, -TIP_LOAD * load_factor / 1.0e3))
+analytical = exact * load_factor
+error = np.max(np.abs(displacement - analytical)) / abs(exact)
+print(f"  FemoraX maximum relative error {error:.1e}")
+if not np.isfinite(error) or error > TOLERANCE:
+    raise RuntimeError("The tip displacement differs from P L^3 / (3 E I)")
 # --8<-- [end:verify]
+
+curves = [("femorax", -1.0e3 * displacement, -TIP_LOAD * load_factor / 1.0e3)]
+
+
+# 8. Optionally export the same model and run OpenSees separately.
+# --8<-- [start:opensees]
+opensees = os.environ.get("FEMORA_OPENSEES")
+if opensees:
+    folder = results.output_dir / "opensees"
+    folder.mkdir()
+    tcl_file = folder / "elastic_cantilever.tcl"
+    model.export_to_tcl(filename=str(tcl_file), progress_callback=lambda *_: None)
+    log = folder / "run.log"
+    with log.open("w") as output:
+        subprocess.run(
+            [opensees, tcl_file.name], cwd=folder, stdout=output,
+            stderr=subprocess.STDOUT, check=True,
+        )
+    if "FEMORA_PROGRESS|ERROR" in log.read_text():
+        raise RuntimeError(f"OpenSees failed. See {log}")
+
+    with fm.results.open(str(folder / "cantilever*.vtkhdf")) as reference:
+        point = reference.nearest_point((LENGTH, 0.0, 0.0), tolerance=1.0e-6)
+        factors = reference.times
+        uz = reference.point_history("displacement", point, component="z")
+
+    opensees_error = np.max(np.abs(uz - exact * factors)) / abs(exact)
+    print(f"  OpenSees maximum relative error {opensees_error:.1e}")
+    if not np.isfinite(opensees_error) or opensees_error > TOLERANCE:
+        raise RuntimeError("The OpenSees tip displacement differs from P L^3 / (3 E I)")
+    curves.insert(0, ("opensees", -1.0e3 * uz, -TIP_LOAD * factors / 1.0e3))
+# --8<-- [end:opensees]
 
 
 # 9. Plot downward deflection and load as positive magnitudes in mm and kN.
 factor = np.linspace(0.0, 1.0, STEPS + 1)
 curves.append(("reference", -1.0e3 * exact * factor, -TIP_LOAD * factor / 1.0e3))
 save_overlay(OUTPUT_DIR / "elastic_cantilever.png", "Tip deflection (mm)", "Tip load (kN)", curves)
-if failed:
-    raise RuntimeError("The cantilever's tip displacement differs from P L^3 / (3 E I)")

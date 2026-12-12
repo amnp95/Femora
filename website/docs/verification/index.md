@@ -5,12 +5,10 @@ icon: material/check-decagram-outline
 
 # Verification: OpenSees and FemoraX
 
-Femora writes one model for two solvers: OpenSees, through its Tcl export
-(`model.export_to_tcl`), and FemoraX, a GPU-native solver, through its model
-file (`model.export`). Each page here builds one model with purpose stages
-(`model.analysis.gravity`, `static`, `dynamic`), runs both solvers on it, and
-overlays their results, with a closed-form or analytical solution where one
-exists.
+Start with the [elastic cantilever](elastic-cantilever.md). Running
+`model.run()` uses the bundled FemoraX solver. You can export the same
+model to Tcl for an independent OpenSees comparison. The examples below
+show the recorded responses alongside analytical solutions where available.
 
 Two comparisons appear where they differ:
 
