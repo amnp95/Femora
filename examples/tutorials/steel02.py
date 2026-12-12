@@ -5,7 +5,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-"""Pull and compress a steel bar, then read its stress–strain loop."""
+# %% [markdown]
+# # Cyclic loading of steel
+# Pull and compress a steel bar, then read its stress–strain loop.
+
+# %%
 
 # --8<-- [start:steel]
 import femora as fm
@@ -23,6 +27,10 @@ section.add_fiber(y_loc=0.0, z_loc=0.0, area=AREA, material=steel)
 bar = model.element.beam.truss(ndof=3, section=section)
 # --8<-- [end:steel]
 
+# %% [markdown]
+# ## Restrain the bar
+
+# %%
 # --8<-- [start:mesh]
 # Leave only the axial displacement at the right end free.
 line = pv.Line((0.0, 0.0, 0.0), (LENGTH, 0.0, 0.0), resolution=1)
@@ -34,6 +42,10 @@ model.constraint.sp.fix_x(xCoordinate=LENGTH, dofs=[0, 1, 1])
 tip = model.mask.nodes.near_point(point=(LENGTH, 0.0, 0.0), radius=1e-6)
 # --8<-- [end:mesh]
 
+# %% [markdown]
+# ## Reverse the load
+
+# %%
 # --8<-- [start:cycle]
 recorder = model.recorder.vtkhdf(name="bar", resp_types=["disp", "force3D"])
 model.process.add_step(recorder, "Record displacement and end forces")
@@ -52,6 +64,10 @@ for start, end in zip(targets, targets[1:]):
 results = model.run()
 # --8<-- [end:cycle]
 
+# %% [markdown]
+# ## Read the stress and strain
+
+# %%
 # --8<-- [start:response]
 with results.open() as response:
     node = response.nearest_point((LENGTH, 0.0, 0.0), tolerance=1e-6)

@@ -260,8 +260,8 @@ def _render_notebook(source: Path) -> str:
         and notebook.cells[0].source.startswith("# ===")
     ):
         notebook.cells.pop(0)
-    # The local cantilever runs with bundled FemoraX and needs no OpenSees setup.
-    if source == ROOT / "examples/tutorials/elastic_cantilever.py":
+    # The local tutorials run with bundled FemoraX and need no OpenSees setup.
+    if source.parent == ROOT / "examples/tutorials" and source.stem in {"elastic_cantilever", "steel02"}:
         for cell in notebook.cells:
             if cell.cell_type == "code":
                 cell.source = "\n".join(

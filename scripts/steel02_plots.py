@@ -10,8 +10,8 @@ from _publish_plots import publish
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "examples/materials/steel02.py"
-DATA = ROOT / "website/docs/assets/examples/steel02/results.json"
+SOURCE = ROOT / "examples/tutorials/steel02.py"
+DATA = ROOT / "website/docs/assets/tutorials/steel02/results.json"
 
 
 def compare_opensees(case, executable):

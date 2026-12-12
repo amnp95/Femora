@@ -148,6 +148,7 @@ nav:
       - Tutorials:
           - Gallery: tutorials/index.md
           - 'Elastic Cantilever': tutorials/elastic-cantilever.md
+          - 'Cyclic Loading of Steel': tutorials/steel02.md
       - Examples:
           - Gallery: examples/index.md
           - 'Layered Elastic Soil Column': examples/layered-elastic-soil-column.md
@@ -160,7 +161,6 @@ nav:
           - 'Rotated Two-Pile Bent': examples/rotated-two-pile-bent.md
           - 'Foundation Contact and Separation': examples/embedded-block-contact.md
           - 'Elastic and Plastic Basin': examples/basin.md
-          - 'Cyclic Loading of Steel': examples/steel02.md
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
       - 'Verification: OpenSees and FemoraX':
           - Gallery: verification/index.md

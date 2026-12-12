@@ -109,17 +109,6 @@
       "prerequisites": ["nonlinear-layered-soil-column"]
     },
     {
-      "slug": "steel02",
-      "title": "Cyclic Loading of Steel",
-      "summary": "Pull a steel bar, reverse the load and measure the strain that remains after unloading.",
-      "preview": "../assets/examples/steel02/index.html",
-      "previewTitle": "Steel02 stress–strain loop",
-      "categories": ["Nonlinear Analysis", "Structures"],
-      "tags": ["Steel02", "Cyclic loading", "Truss"],
-      "level": "Foundational",
-      "prerequisites": []
-    },
-    {
       "slug": "steel-concentrically-braced-frame-3d",
       "title": "Steel Braced Frame: From Model to Response",
       "summary": "Build a steel braced frame, calculate its mode shapes, and explore pushover and earthquake response with building-aware results.",
