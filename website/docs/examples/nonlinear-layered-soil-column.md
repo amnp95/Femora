@@ -14,7 +14,6 @@ This example extends the layered elastic column with staged
 </div>
 
 Select a legend entry to highlight it in the column. Select it again to clear.
-[View the static soil profile](../assets/examples/soil-column/profile.svg).
 
 | | |
 |---|---|

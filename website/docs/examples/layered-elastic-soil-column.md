@@ -20,7 +20,6 @@ surface with the motion entering the column.
 </div>
 
 Select a legend entry to highlight it in the column. Select it again to clear.
-[View the static soil profile](../assets/examples/soil-column/profile.svg).
 
 Three soils make up the column. The bottom 10 m of dense Ottawa sand is
 divided into three mesh parts to vary the element height. Above it sit
