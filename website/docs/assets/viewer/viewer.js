@@ -103,7 +103,22 @@ try {
   followTheme(view);
   stage.style.width = `${view.width}px`;
   stage.style.height = `${view.height}px`;
-  attachControls(view);
+  if (view.orbit) {
+    document.querySelector('#toolbar').style.display = 'none';
+    viewport.style.bottom = '0';
+    // Gallery frames ignore pointer events so the entire card stays clickable.
+    const card = window.frameElement?.parentElement ?? viewport;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      card.addEventListener('pointermove', event => {
+        if (event.pointerType !== 'mouse') return;
+        const rect = card.getBoundingClientRect();
+        view.orbit((event.clientX - rect.left) / rect.width - .5);
+      });
+      card.addEventListener('pointerleave', () => view.orbit(0));
+    }
+  } else {
+    attachControls(view);
+  }
   const resize = () => {
     const scale = Math.min(viewport.clientWidth / view.width, viewport.clientHeight / view.height);
     stage.style.transform = `scale(${scale})`;

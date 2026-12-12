@@ -104,5 +104,6 @@ the repository root with Femora installed. Add `--check` to verify the saved
 assets. The script assembles both examples, checks the brick geometry and
 stores the two sets of tags in one profile. The website reads the saved
 files without running either model. Use `variant=elastic` or
-`variant=nonlinear` with the shared `soil-column.js` scene. The gallery
-and static links use `assets/examples/soil-column/profile.svg`.
+`variant=nonlinear` with the shared `soil-column.js` scene. Gallery cards add
+`preview=1` to fit the mesh to the card and hide the controls. The full
+viewer uses `assets/examples/soil-column/profile.svg` as a fallback.

@@ -14,11 +14,9 @@
     card.dataset.categories = example.categories.join("|");
 
     const preview = createElement("div", "learning-card__preview");
-    const image = example.preview.endsWith(".svg");
-    const frame = document.createElement(image ? "img" : "iframe");
+    const frame = document.createElement("iframe");
     frame.src = example.preview;
-    if (image) frame.alt = example.previewTitle;
-    else frame.title = example.previewTitle;
+    frame.title = example.previewTitle;
     frame.loading = "lazy";
     frame.tabIndex = -1;
     preview.appendChild(frame);

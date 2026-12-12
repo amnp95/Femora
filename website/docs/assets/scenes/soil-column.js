@@ -3,13 +3,15 @@ import * as THREE from '../vendor/three/three.module.js';
 import {meshControls} from '../viewer/mesh-controls.js';
 
 export async function createScene(root) {
-  const variant = new URLSearchParams(location.search).get('variant');
+  const params = new URLSearchParams(location.search);
+  const variant = params.get('variant');
+  const preview = params.get('preview') === '1';
   if (!['elastic', 'nonlinear'].includes(variant)) throw new Error('Unknown column');
   const response = await fetch(new URL('../examples/soil-column/mesh.json', import.meta.url));
   if (!response.ok) throw new Error('Missing soil profile');
   const {x, y, z, parts, colors} = await response.json();
   const soils = [...new Set(parts.map(part => part.soil))];
-  const width = 180, height = 400;
+  const width = preview ? 640 : 180, height = preview ? 280 : 400;
   const dx = x[1] - x[0], dy = y[1] - y[0], depth = z.at(-1) - z[0];
   const target = new THREE.Vector3(x[0] + dx/2, y[0] + dy/2, z[0] + depth/2);
   const camera = new THREE.PerspectiveCamera(21, width/height, .1, depth * 10);
@@ -53,6 +55,26 @@ export async function createScene(root) {
       return {label:name + ' ' + tag, color:'#' + color.getHexString()};
     });
   }
+  if (preview) {
+    // Fit the long axis to the gallery card without stretching the elements.
+    const palette = variant === 'elastic' ? tags('MaterialTag', 'Material') : null;
+    materials.forEach((material, i) => {
+      material.color.set(palette ? palette[i].color : colors[soils.indexOf(parts[i].soil)]);
+    });
+    function orbit(fraction) {
+      const angle = -.9 + fraction * 1.6;
+      camera.position.set(Math.cos(angle), Math.sin(angle), .22)
+        .multiplyScalar(depth * 1.48).add(target);
+      camera.lookAt(target);
+      camera.rotateZ(-1.23);
+      renderer.render(scene, camera);
+    }
+    return {width, height, orbit, setTheme({dark}) {
+      wire.color.set(dark ? 0xe2e8ed : 0x172832);
+      orbit(0);
+    }};
+  }
+
   const fields = {
     Soil: parts.map(p => ({label:p.soil, color:colors[soils.indexOf(p.soil)]})),
     Material: tags('MaterialTag', 'Material'),
