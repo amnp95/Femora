@@ -71,7 +71,7 @@ def plot_data(case):
     transfer = {
         "x": "Frequency (Hz)", "y": "Surface / base amplitude",
         "xTicks": [0, 5, 10, 15, 20, 22], "yTicks": [0, 5, 10, 15, 20, 25, 30],
-        "series": [{"label": "FemoraX", "kind": "line", "points": points}],
+        "series": [{"label": "Femora", "kind": "line", "points": points}],
     }
     # Use the verification calculation without starting either solver again.
     verification = runpy.run_path(str(ROOT / "examples/verification" / SOURCE.name))
@@ -84,7 +84,7 @@ def plot_data(case):
     comparison = {
         **transfer,
         "series": [
-            *transfer["series"],
+            {"label": "FemoraX", "kind": "line", "points": points},
             {"label": "Analytical", "kind": "line", "points": analytical},
             {"label": "OpenSees peaks", "kind": "scatter", "points": peaks},
         ],
