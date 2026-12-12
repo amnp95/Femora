@@ -1,5 +1,7 @@
 import * as THREE from '../vendor/three/three.module.js';
 
+import {meshControls} from '../viewer/mesh-controls.js';
+
 export async function createScene(root) {
   const variant = new URLSearchParams(location.search).get('variant');
   if (!['elastic', 'nonlinear'].includes(variant)) throw new Error('Unknown column');
@@ -44,50 +46,31 @@ export async function createScene(root) {
     return material;
   });
 
-  const panel = document.createElement('aside');
-  panel.id = 'soil-panel';
-  panel.innerHTML = `
-    <strong>${dx} × ${dy} × ${depth} m</strong>
-    <label>Color by <select id="color">
-      <option value="soil">Soil</option><option value="MaterialTag">Material</option>
-      <option value="Region">Region</option></select></label>
-    <div><label><input type="checkbox" checked id="mesh"> Mesh</label>
-    <label><input type="checkbox" id="axes"> Axes</label></div>
-    <label>Mesh part <select id="part"></select></label>
-    <div id="properties"></div>`;
-  const find = id => panel.querySelector('#' + id);
-  const select = find('part');
-  for (let i = parts.length - 1; i >= 0; i--) select.add(new Option(parts[i].name, i));
-  const axes = new THREE.AxesHelper(1.8);
-  axes.position.set(x[0], y[0], z[0]);
-  scene.add(axes);
-  const render = () => renderer.render(scene, camera);
-  function update() {
-    const index = Number(select.value);
-    const mode = find('color').value;
-    parts.forEach((part, i) => {
-      const color = mode === 'soil' ? colors[soils.indexOf(part.soil)]
-        : new THREE.Color().setHSL((part[variant][mode] * .618) % 1, .48, .5);
-      materials[i].color.set(color);
-      materials[i].emissive.set(i === index ? 0x343434 : 0);
+  function tags(field, name) {
+    return parts.map(part => {
+      const tag = part[variant][field];
+      const color = new THREE.Color().setHSL((tag * .618) % 1, .48, .5);
+      return {label:name + ' ' + tag, color:'#' + color.getHexString()};
     });
-    for (const cell of cells) cell.children[0].visible = find('mesh').checked;
-    axes.visible = find('axes').checked;
-    const p = parts[index];
-    const tags = p[variant];
-    const nonlinear = variant === 'nonlinear';
-    const lines = [
-      'Depth ' + (z.at(-1) - z[p.end]) + '–' + (z.at(-1) - z[p.start]) + ' m',
-      (p.end - p.start) + ' elements',
-      (nonlinear ? 'Reference G' : 'G') + ' = ' + p.shearMPa + ' MPa',
-      'Unit weight ' + p.unitWeight + ' kN/m³',
-      'Material ' + tags.MaterialTag + ' · Region ' + tags.Region
-    ];
-    if (nonlinear) lines.splice(4, 0, 'Friction angle ' + p.friction + '°');
-    find('properties').textContent = lines.join('\n');
-    render();
   }
-  panel.addEventListener('change', update);
+  const fields = {
+    Soil: parts.map(p => ({label:p.soil, color:colors[soils.indexOf(p.soil)]})),
+    Material: tags('MaterialTag', 'Material'),
+    Region: tags('Region', 'Region'),
+    'Mesh part': tags('MeshPartTag_celldata', 'Part')
+  };
+  function render() {
+    renderer.render(scene, camera);
+    controls.drawAxes();
+  }
+  const controls = meshControls(camera, fields, (entries, edgesVisible, selected) => {
+    materials.forEach((material, i) => {
+      material.color.set(entries[i].color);
+      material.emissive.set(entries[i].label === selected ? 0x555555 : 0);
+    });
+    for (const cell of cells) cell.children[0].visible = edgesVisible;
+    render();
+  });
   const ray = new THREE.Raycaster();
   function inspect(event) {
     if (event.buttons) return;
@@ -97,17 +80,13 @@ export async function createScene(root) {
       y: 1 - 2 * (event.clientY - rect.top) / rect.height
     }, camera);
     const hit = ray.intersectObjects(cells, false)[0];
-    if (hit && hit.object.userData.index !== Number(select.value)) {
-      select.value = String(hit.object.userData.index);
-      update();
-    }
+    controls.inspect(hit?.object.userData.index);
   }
   canvas.addEventListener('pointermove', inspect);
+  canvas.addEventListener('pointerleave', () => controls.inspect(null));
   canvas.addEventListener('click', inspect);
-  document.querySelector('#viewport').classList.add('soil-column');
-  document.body.append(panel);
   return {width, height, renderer, camera, target, render, setTheme({dark}) {
     wire.color.set(dark ? 0xe2e8ed : 0x172832);
-    update();
+    controls.rebuild();
   }};
 }

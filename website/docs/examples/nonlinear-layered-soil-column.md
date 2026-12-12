@@ -13,7 +13,7 @@ This example extends the layered elastic column with staged
 [:material-code-braces: View source](https://github.com/GeotechUW/Femora/blob/main/examples/site_response/nonlinear_layered_soil_column.py){ .tutorial-action .tutorial-action--source target="_blank" rel="noopener" }
 </div>
 
-Hover over the column or select a mesh part to inspect its properties.
+Select a legend entry to highlight it in the column. Select it again to clear.
 [View the static soil profile](../assets/examples/soil-column/profile.svg).
 
 | | |
@@ -51,7 +51,7 @@ domain.
 <div class="femora-embed">
   <iframe
     src="../../assets/viewer/viewer.html?scene=../scenes/soil-column.js&amp;variant=nonlinear&amp;fallback=../examples/soil-column/profile.svg"
-    title="Interactive nonlinear layered soil-column mesh"
+    aria-label="Interactive nonlinear layered soil-column mesh"
     loading="lazy"
   ></iframe>
 </div>

@@ -13,12 +13,57 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #287f91;outline-offs
 @media(max-width:450px){#toolbar{font-size:11px;gap:8px}}
 @media print{#toolbar{display:none}}
 
-#viewport.soil-column{right:54%}
-#soil-panel{position:absolute;inset:0 6px 42px 46%;display:flex;flex-direction:column;justify-content:center;gap:12px;font-size:15px;line-height:1.6;overflow:auto}
-#soil-panel select{display:block;max-width:100%;font:inherit;color:inherit;background:var(--viewer-bg);border:1px solid #89989e;border-radius:4px;padding:3px}
-#soil-panel input{vertical-align:middle}
-#soil-panel #properties{white-space:pre-line}
-@media(max-width:480px),(max-height:400px){
-  #viewport.soil-column{right:60%}
-  #soil-panel{left:40%;gap:5px;font-size:12px;line-height:1.4}
+.mesh-view {
+  --rule:color-mix(in srgb, currentColor 18%, transparent);
+  --tint:color-mix(in srgb, currentColor 7%, transparent);
+  font:14px system-ui,sans-serif;
+}
+.mesh-view #viewport {right:50%}
+.mesh-controls {
+  position:absolute; left:50%; top:calc(50% - 21px); transform:translateY(-50%);
+  width:min(224px,46%); display:grid; gap:14px;
+}
+.mesh-controls .field,.mesh-controls .toggles,.mesh-controls .toggles label {
+  display:flex; align-items:center; gap:8px;
+}
+.mesh-controls .field {justify-content:space-between; font-weight:500}
+.mesh-controls select {
+  appearance:none; font:inherit; color:inherit; padding:7px 28px 7px 12px;
+  border:1px solid var(--rule); border-radius:7px; background:transparent;
+  width:60%; cursor:pointer;
+}
+.mesh-controls .field::after {
+  content:""; position:absolute; right:13px; width:6px; height:6px;
+  border:solid currentColor; border-width:0 1.5px 1.5px 0;
+  transform:translateY(-2px) rotate(45deg); pointer-events:none;
+}
+.mesh-controls .legend {display:grid; gap:2px}
+.mesh-controls button {
+  display:flex; align-items:center; gap:10px; padding:7px 8px;
+  border:0; text-align:left; border-radius:6px;
+}
+.mesh-controls button::before {
+  content:""; background:var(--swatch); width:13px; height:13px; border-radius:3px;
+}
+.mesh-controls button:is(:hover,.active),.mesh-view #reset:hover {background:var(--tint)}
+.mesh-controls button[aria-pressed=true] {box-shadow:inset 0 0 0 1px var(--swatch)}
+.mesh-controls .toggles {border-top:1px solid var(--rule); padding-top:12px; gap:20px}
+.mesh-controls .toggles label {cursor:pointer}
+.mesh-controls input {margin:0; width:16px; height:16px; accent-color:#277885}
+.mesh-controls canvas {
+  position:absolute; left:calc(-50vw + 10px); bottom:calc(50% - 50vh + 28px);
+  width:92px; height:92px; pointer-events:none;
+}
+.mesh-controls canvas[hidden] {display:none}
+.mesh-view #toolbar {border-top:1px solid var(--rule)}
+.mesh-view #reset {border-color:var(--rule); border-radius:6px}
+@media(max-width:540px),(max-height:400px) {
+  .mesh-view {font-size:12px}
+  .mesh-view #viewport {right:61%}
+  .mesh-controls {left:39%; width:min(195px,58%); gap:6px}
+  .mesh-controls button {padding:3px 6px}
+  .mesh-controls .toggles {padding-top:7px; gap:12px}
+  .mesh-controls canvas {position:static; width:56px; height:56px; justify-self:center}
+  .mesh-controls select {padding:5px 18px 5px 6px}
+  .mesh-controls .field::after {right:8px}
 }

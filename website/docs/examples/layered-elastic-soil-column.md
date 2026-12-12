@@ -14,12 +14,12 @@ surface with the motion entering the column.
 <div class="femora-embed">
   <iframe
     src="../../assets/viewer/viewer.html?scene=../scenes/soil-column.js&amp;variant=elastic&amp;fallback=../examples/soil-column/profile.svg"
-    title="Interactive layered elastic soil-column mesh"
+    aria-label="Interactive layered elastic soil-column mesh"
     loading="lazy"
   ></iframe>
 </div>
 
-Hover over the column or select a mesh part to inspect its properties.
+Select a legend entry to highlight it in the column. Select it again to clear.
 [View the static soil profile](../assets/examples/soil-column/profile.svg).
 
 Three soils make up the column. The bottom 10 m of dense Ottawa sand is
