@@ -23,3 +23,56 @@ Include an ordinary static-image link outside the iframe for printing and
 readers without JavaScript. Scene modules and fallback images must be same-origin
 assets. Geometry uses fixed logical dimensions; the shared viewer scales it
 to fit the available space. No animation loop runs while idle.
+
+## Shared result plots
+
+The browser draws SVG from saved JSON. Neither MkDocs nor the browser runs
+a solver. Include the stylesheet and module once on a page, then add one
+element per plot. These paths assume a page under `tutorials/<name>/`.
+
+```html
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js"></script>
+
+<femora-plot src="../../assets/tutorials/elastic-cantilever/results.json"
+             name="shape" size="standard">
+  The tip moves 0.800 mm downward at full load.
+</femora-plot>
+```
+
+Choose `compact` (380 px), `standard` (500 px, default) or `wide` (760 px).
+Use the CSS variable `--plot-width` for a custom maximum. The text inside
+the element describes the result if JavaScript or the data is unavailable.
+Hover over a curve or focus the plot and use the left and right arrow keys
+to inspect samples.
+
+Each key in the same-origin JSON file names one plot. Specify axis labels
+with units and one or more series of numeric coordinate pairs in draw order.
+Put markers last so they remain visible where curves coincide.
+
+```json
+{
+  "load": {
+    "x": "Displacement (mm)",
+    "y": "Load (kN)",
+    "series": [
+      {"label": "Theory", "kind": "line", "points": [[0, 0], [0.8, 1]]},
+      {"label": "Femora", "kind": "scatter", "points": [[0.4, 0.5], [0.8, 1]]}
+    ]
+  }
+}
+```
+
+### Refresh the cantilever results
+
+From the Femora checkout, run `python scripts/cantilever_plots.py` with
+FemoraX available. This executes the tutorial once in a temporary directory,
+checks the ten load steps and five nodal displacements against beam theory,
+then saves the reduced data. Review the JSON diff alongside any model changes.
+
+Use `python scripts/cantilever_plots.py --check` to rerun the example and
+fail on stale data without rewriting it. The solver-backed test runs this
+check when FemoraX is available. Both commands are separate from the site build.
+
+For large analyses, extract a small set of histories, profiles or envelope
+points from an existing run offline. Keep full recorder files outside the site.

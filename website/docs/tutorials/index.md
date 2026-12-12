@@ -7,10 +7,13 @@ icon: material/view-grid-outline
 
 Browse complete, guided Femora workflows.
 
+<link rel="stylesheet" href="../stylesheets/femora-plot.css">
+<script type="module" src="../javascripts/femora-plot.js"></script>
+
 <div class="learning-gallery">
   <a class="learning-card" href="elastic-cantilever/">
     <div class="learning-card__preview">
-      <img src="../assets/tutorials/elastic-cantilever/shape.svg" alt="Cantilever deflection along the beam">
+      <femora-plot preview src="../assets/tutorials/elastic-cantilever/results.json" name="shape">Cantilever deflection along the beam</femora-plot>
     </div>
     <div class="learning-card__body">
       <p class="learning-card__sequence">Tutorial 01</p>

@@ -73,17 +73,20 @@ point load $P$, beam theory gives $u_z(L) = PL^3/(3EI)$.
 --8<-- "examples/tutorials/elastic_cantilever.py:theory"
 ```
 
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js"></script>
+
 === "Deformed shape"
 
     At full load, the five nodes follow the curve $u_z(x) = Px^2(3L-x)/(6EI)$.
 
-    ![Vertical displacement decreases from zero at the support to −0.800 mm at the tip.](../assets/tutorials/elastic-cantilever/shape.svg){ .cantilever-result }
+    <femora-plot src="../../assets/tutorials/elastic-cantilever/results.json" name="shape" size="standard">Vertical displacement decreases from zero at the support to −0.800 mm at the tip.</femora-plot>
 
 === "Load–displacement"
 
     Each 100 N increment moves the tip another 0.080 mm. Both axes show magnitudes.
 
-    ![The ten load steps lie on a straight line ending at 0.800 mm and 1 kN.](../assets/tutorials/elastic-cantilever/load.svg){ .cantilever-result }
+    <femora-plot src="../../assets/tutorials/elastic-cantilever/results.json" name="load" size="standard">The ten load steps lie on a straight line ending at 0.800 mm and 1 kN.</femora-plot>
 
 ??? example "Run the same model with OpenSees"
     Export the model from Python.

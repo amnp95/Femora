@@ -362,16 +362,9 @@
     height: calc(31.5625cqw + 78px);
 }
 
-.cantilever-result {
-    display: block;
-    width: 100%;
-    max-width: 580px;
-    margin: auto;
-}
-
 .femora-embed--cantilever {
     container-type: inline-size;
-    max-width: 640px;
+    max-width: 540px;
     margin-inline: auto;
     border: 0;
     border-radius: 0;
