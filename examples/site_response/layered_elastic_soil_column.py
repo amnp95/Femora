@@ -84,10 +84,10 @@ model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1e-6)
 # --8<-- [end:assembly-and-constraints]
 
 # %% [markdown]
-# ## Establish gravity and apply the horizontal sweep
+# ## Loading
 
 # %%
-# --8<-- [start:gravity]
+# --8<-- [start:loading]
 # The script and notebook use the same input files in examples/inputs.
 folder = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
 motion = folder.parent / "inputs" / "motions"
@@ -100,33 +100,37 @@ sweep = model.time_series.path(
     factor=GRAVITY,
 )
 excitation = model.pattern.uniform_excitation(dof=1, time_series=sweep)
-model.process.add_step(model.analysis.gravity(), "The column at rest under its weight")
-model.process.add_step(excitation, "The base sweep")
-# --8<-- [end:gravity]
+# --8<-- [end:loading]
 
 # %% [markdown]
-# ## Record the motion and run the dynamic stage
+# ## Recorders
 
 # %%
 # --8<-- [start:record]
 recorder = model.recorder.vtkhdf(
     name="column", file_base_name="column.vtkhdf", resp_types=["accel"], delta_t=RECORDER_DT,
 )
-model.process.add_step(recorder, "Record the accelerations")
+fields = model.recorder.vtkhdf(
+    name="site_response", resp_types=["accel", "disp", "vel"], delta_t=0.01,
+)
 # --8<-- [end:record]
 
+# %% [markdown]
+# ## Steps and analysis
+
+# %%
+# --8<-- [start:steps]
+model.process.add_step(model.analysis.gravity(), "The column at rest under its weight")
+model.process.add_step(excitation, "The base sweep")
+model.process.add_step(recorder, "Record the accelerations")
+# --8<-- [end:steps]
 if __name__ == "__main__":
     # --8<-- [start:run]
-    fields = model.recorder.vtkhdf(
-        name="site_response", resp_types=["accel", "disp", "vel"], delta_t=0.01,
-    )
     model.process.add_step(fields, "Record the column deformation")
     model.process.add_step(model.analysis.dynamic(final_time=FINAL_TIME), "Shake")
-    # --8<-- [end:run]
 
-    # --8<-- [start:solve]
     results = model.run()
-    # --8<-- [end:solve]
+    # --8<-- [end:run]
 
     # Recover absolute acceleration at the surface.
     # --8<-- [start:surface]

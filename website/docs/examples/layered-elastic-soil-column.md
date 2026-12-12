@@ -97,15 +97,14 @@ python examples/site_response/layered_elastic_soil_column.py
 
 === "4. Loading"
 
-    Let the column settle under gravity. Then apply the base motion in
-    the global $x$ direction. Multiply the input in units of $g$ by 9.81
-    to obtain m/s².
+    Define the base motion along the global $x$ axis. Multiply the input
+    in units of $g$ by 9.81 to obtain m/s².
 
     ```python
-    --8<-- "examples/site_response/layered_elastic_soil_column.py:gravity"
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:loading"
     ```
 
-=== "5. Recorders and analysis"
+=== "5. Recorders"
 
     Record acceleration every 0.002 s for the frequency analysis.
     Save the displacement, velocity and acceleration fields less often
@@ -113,15 +112,18 @@ python examples/site_response/layered_elastic_soil_column.py
 
     ```python
     --8<-- "examples/site_response/layered_elastic_soil_column.py:record"
-
-    --8<-- "examples/site_response/layered_elastic_soil_column.py:run"
     ```
 
-## Run the model
+=== "6. Steps and analysis"
 
-```python
---8<-- "examples/site_response/layered_elastic_soil_column.py:solve"
-```
+    First let the column settle under gravity. Then activate the base
+    motion and both recorders before shaking the column for 50 seconds.
+    `model.run()` executes the steps in the order you added them.
+
+    ```python
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:steps"
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:run"
+    ```
 
 ## Read the results
 
@@ -258,13 +260,12 @@ the transfer function. Only the matched procedure has a pass/fail tolerance.
 
     --8<-- "examples/site_response/layered_elastic_soil_column.py:assembly-and-constraints"
 
-    --8<-- "examples/site_response/layered_elastic_soil_column.py:gravity"
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:loading"
 
     --8<-- "examples/site_response/layered_elastic_soil_column.py:record"
 
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:steps"
     --8<-- "examples/site_response/layered_elastic_soil_column.py:run"
-
-    --8<-- "examples/site_response/layered_elastic_soil_column.py:solve"
 
     --8<-- "examples/site_response/layered_elastic_soil_column.py:surface"
 
