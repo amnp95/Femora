@@ -32,6 +32,7 @@ from femora.components.material.uniaxial import (
     Concrete02Material,
     ElasticUniaxialMaterial,
     Steel01Material,
+    Steel02Material,
 )
 
 __all__ = [
@@ -44,4 +45,5 @@ __all__ = [
     "PressureDependMultiYieldMaterial",
     "PressureIndependMultiYieldMaterial",
     "Steel01Material",
+    "Steel02Material",
 ]
