@@ -50,6 +50,9 @@ the element describes the result if JavaScript or the data is unavailable.
 Hover over a curve or focus the plot and use the left and right arrow keys
 to inspect samples.
 
+Use `series="Femora, Analytical"` to show selected labels from a shared
+dataset. Omit the attribute to display every series in the original order.
+
 Each key in the same-origin JSON file names one plot. Specify axis labels
 with units and one or more series of numeric coordinate pairs in draw order.
 Put markers last so they remain visible where curves coincide.

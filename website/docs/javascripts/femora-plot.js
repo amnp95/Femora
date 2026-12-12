@@ -155,7 +155,11 @@ customElements.define("femora-plot", class extends HTMLElement {
   async renderPlot() {
     try {
       const data = await load(this.getAttribute("src"));
-      const plot = data[this.getAttribute("name")];
+      const source = data[this.getAttribute("name")];
+      const labels = this.getAttribute("series")?.split(",").map(label => label.trim());
+      const plot = labels
+        ? {...source, series: source.series.filter(item => labels.includes(item.label))}
+        : source;
       if (!this.hasAttribute("height")) return draw(this, plot);
 
       // Recompute coordinates when a hidden tab opens or the column resizes.

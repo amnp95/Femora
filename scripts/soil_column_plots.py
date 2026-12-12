@@ -68,11 +68,6 @@ def plot_data(case):
         selected.add(block[np.argmax(amplitude[block])])
         selected.add(block[np.argmin(amplitude[block])])
     points = [[round(float(f[i]), 2), round(float(amplitude[i]), 2)] for i in sorted(selected)]
-    transfer = {
-        "x": "Frequency (Hz)", "y": "Surface / base amplitude",
-        "xTicks": [0, 5, 10, 15, 20, 22], "yTicks": [0, 5, 10, 15, 20, 25, 30],
-        "series": [{"label": "Femora", "kind": "line", "points": points}],
-    }
     # Use the verification calculation without starting either solver again.
     verification = runpy.run_path(str(ROOT / "examples/verification" / SOURCE.name))
     freq, theory = verification["analytical_transfer_function"](
@@ -81,10 +76,11 @@ def plot_data(case):
     analytical = [[round(float(x), 3), round(float(y), 3)] for x, y in zip(freq, theory) if x <= 22]
     # Published OpenSees peak pairs from the TACC run. Do not interpolate between them.
     peaks = [[3.52, 26.6], [9.06, 12.0], [15.58, 5.38], [20.72, 3.13]]
-    comparison = {
-        **transfer,
+    transfer = {
+        "x": "Frequency (Hz)", "y": "Surface / base amplitude",
+        "xTicks": [0, 5, 10, 15, 20, 22], "yTicks": [0, 5, 10, 15, 20, 25, 30],
         "series": [
-            {"label": "FemoraX", "kind": "line", "points": points},
+            {"label": "Femora", "kind": "line", "points": points},
             {"label": "Analytical", "kind": "line", "points": analytical},
             {"label": "OpenSees peaks", "kind": "scatter", "points": peaks},
         ],
@@ -93,7 +89,6 @@ def plot_data(case):
     acceleration = case["base_acceleration"] / case["GRAVITY"]
     return {
         "transfer": transfer,
-        "comparison": comparison,
         "sweep": sweep_plot(times, acceleration, 32, [0, 10, 20, 30, 40, 50]),
         "detail": sweep_plot(times, acceleration, 20, [3, 6, 9, 12]),
     }
@@ -101,5 +96,5 @@ def plot_data(case):
 
 if __name__ == "__main__":
     publish(SOURCE, DATA, plot_data, extra_files={
-        "sweep.json": ["sweep", "detail"], "comparison.json": ["comparison"],
+        "sweep.json": ["sweep", "detail"],
     })

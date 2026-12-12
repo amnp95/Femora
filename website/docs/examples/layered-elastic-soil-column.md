@@ -140,7 +140,7 @@ python examples/site_response/layered_elastic_soil_column.py
 === "2. Amplification"
 
     Use the surface history from the first tab. Interpolate onto a
-    uniform time grid because FemoraX records at solver steps. Divide
+    uniform time grid because Femora records at solver steps. Divide
     the surface Fourier amplitude by the base amplitude at each frequency,
     skipping frequencies where the input is below 0.1% of its maximum.
 
@@ -165,11 +165,11 @@ python examples/site_response/layered_elastic_soil_column.py
 
 === "Amplification"
 
-    The strongest peak occurs at **3.52 Hz**. At that frequency the surface
-    Fourier amplitude of acceleration is **26.6 times** the base amplitude.
-    The smaller peaks show higher modes of the column.
+    Femora predicts a maximum amplification of **26.6 at 3.52 Hz**.
+    The analytical solution gives **26.2 at 3.55 Hz**. The smaller peaks
+    show higher modes of the column.
 
-    <femora-plot src="../../assets/examples/layered-elastic-soil-column/results.json" name="transfer" size="standard">Amplification peaks near 3.52, 9.06, 15.58 and 20.86 Hz.</femora-plot>
+    <femora-plot src="../../assets/examples/layered-elastic-soil-column/results.json" name="transfer" series="Femora, Analytical" size="standard">Femora peaks at 3.52 Hz and the analytical solution at 3.55 Hz.</femora-plot>
 
 === "Deformed response"
 
@@ -198,16 +198,16 @@ python examples/site_response/layered_elastic_soil_column.py
     ```
 
 <details class="example" id="comparison" markdown="1">
-<summary>Compare FemoraX, OpenSees and the analytical solution</summary>
+<summary>Compare Femora, OpenSees and the analytical solution</summary>
 
 Both solvers predict the strongest amplification at **3.52 Hz**, close to
 the analytical value of **3.55 Hz**. Their acceleration histories agree
 most closely when they use the same integration scheme and time step.
 
-<femora-plot src="../../assets/examples/layered-elastic-soil-column/comparison.json" name="comparison" size="wide">FemoraX and OpenSees peak at 3.52 Hz. The analytical peak is at 3.55 Hz.</femora-plot>
+<femora-plot src="../../assets/examples/layered-elastic-soil-column/results.json" name="transfer" size="wide">Femora and OpenSees peak at 3.52 Hz. The analytical peak is at 3.55 Hz.</femora-plot>
 
-The lines show the default FemoraX run and the analytical solution.
-The four markers show the published OpenSees peaks.
+The two curves are the same as in the amplification plot. The four markers
+show the published OpenSees peaks.
 
 **Matched time integration**
 
@@ -223,7 +223,7 @@ model.analysis.dynamic(final_time=50.0, scheme="implicit", dt=0.001)
 **Default time integration**
 
 With `model.analysis.dynamic(final_time=50.0)`, OpenSees uses the implicit
-scheme at the record’s 0.001 s interval. FemoraX uses explicit central
+scheme at the record’s 0.001 s interval. Femora uses explicit central
 differences at 0.9 of the stable step, about 0.00075 s. The largest
 difference in relative surface acceleration rose to **2.2% of the peak**
 ($2.2 \times 10^{-2}$). The shift is clearest at the fourth resonance.
@@ -235,7 +235,7 @@ The analytical model combines the three dense Ottawa mesh layers into
 one stratum and assumes a stiff rock base. All four numerical peak
 frequencies are within 1.4% of the analytical values.
 
-| Peak | Analytical | OpenSees | FemoraX, same procedure | FemoraX, explicit |
+| Peak | Analytical | OpenSees | Femora, same procedure | Femora, explicit |
 |---|---|---|---|---|
 | 1 | 3.55 Hz, 26.2 | 3.52 Hz, 26.6 | 3.52 Hz, 26.6 | 3.52 Hz, 26.6 |
 | 2 | 9.10 Hz, 12.0 | 9.06 Hz, 12.0 | 9.06 Hz, 12.0 | 9.06 Hz, 11.9 |
