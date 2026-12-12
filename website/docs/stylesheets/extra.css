@@ -479,6 +479,7 @@
     background: color-mix(in oklab, var(--md-default-bg-color) 94%, currentColor 6%);
 }
 
+.learning-card__preview img,
 .learning-card__preview iframe {
     display: block;
     width: 100%;

@@ -12,3 +12,13 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #287f91;outline-offs
 #status a{color:inherit}
 @media(max-width:450px){#toolbar{font-size:11px;gap:8px}}
 @media print{#toolbar{display:none}}
+
+#viewport.soil-column{right:54%}
+#soil-panel{position:absolute;inset:0 6px 42px 46%;display:flex;flex-direction:column;justify-content:center;gap:12px;font-size:15px;line-height:1.6;overflow:auto}
+#soil-panel select{display:block;max-width:100%;font:inherit;color:inherit;background:var(--viewer-bg);border:1px solid #89989e;border-radius:4px;padding:3px}
+#soil-panel input{vertical-align:middle}
+#soil-panel #properties{white-space:pre-line}
+@media(max-width:480px),(max-height:400px){
+  #viewport.soil-column{right:60%}
+  #soil-panel{left:40%;gap:5px;font-size:12px;line-height:1.4}
+}

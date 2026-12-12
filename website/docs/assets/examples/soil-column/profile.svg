@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 200" font-family="system-ui, sans-serif" font-size="14" fill="#243b43">
+<title>Soil profile and mesh elevations</title>
+<rect width="460" height="200" fill="#f7f8f6"/>
+<rect x="118" y="177" width="62" height="13" fill="#315c6d" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="164" width="62" height="13" fill="#315c6d" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="152" width="62" height="12" fill="#315c6d" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="140" width="62" height="12" fill="#315c6d" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="130" width="62" height="10" fill="#315c6d" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="120" width="62" height="10" fill="#315c6d" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="110" width="62" height="10" fill="#315c6d" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="100" width="62" height="10" fill="#315c6d" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="90" width="62" height="10" fill="#315c6d" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="85" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="80" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="75" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="70" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="65" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="60" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="55" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="50" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="45" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="40" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="35" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="30" width="62" height="5" fill="#c59652" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="25" width="62" height="5" fill="#b65f3a" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="20" width="62" height="5" fill="#b65f3a" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="15" width="62" height="5" fill="#b65f3a" stroke="#203842" stroke-width=".7"/>
+<rect x="118" y="10" width="62" height="5" fill="#b65f3a" stroke="#203842" stroke-width=".7"/>
+<text x="199" y="145">Dense Ottawa · 10 m</text>
+<text x="108" y="95" text-anchor="end">8 m</text>
+<text x="199" y="65">Loose Ottawa · 6 m</text>
+<text x="108" y="35" text-anchor="end">2 m</text>
+<text x="199" y="25">Dense Monterey · 2 m</text>
+<text x="108" y="15" text-anchor="end">0 m</text>
+<text x="108" y="192" text-anchor="end">18 m</text>
+</svg>

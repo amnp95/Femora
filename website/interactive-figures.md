@@ -96,3 +96,13 @@ branches of a hysteresis loop. The Steel02 example samples more densely
 near the reversals and retains the final unloaded point. Optional `xTicks`
 and `yTicks` arrays set axis limits and labels. Give increasing values that
 span all points, including zero where useful.
+
+### Soil columns
+
+Run `python website/scripts/generate_site_response_example_assets.py` from
+the repository root with Femora installed. Add `--check` to verify the saved
+assets. The script assembles both examples, checks the brick geometry and
+stores the two sets of tags in one profile. The website reads the saved
+files without running either model. Use `variant=elastic` or
+`variant=nonlinear` with the shared `soil-column.js` scene. The gallery
+and static links use `assets/examples/soil-column/profile.svg`.
