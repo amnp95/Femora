@@ -260,17 +260,25 @@ def _render_notebook(source: Path) -> str:
         and notebook.cells[0].source.startswith("# ===")
     ):
         notebook.cells.pop(0)
-    insert_at = 1 if notebook.cells and notebook.cells[0].cell_type == "markdown" else 0
-    notebook.cells[insert_at:insert_at] = [
-        nbformat.v4.new_markdown_cell(
-            COLAB_SETUP_MARKDOWN,
-            metadata={"tags": ["colab-bootstrap"]},
-        ),
-        nbformat.v4.new_code_cell(
-            _colab_setup_code(source),
-            metadata={"tags": ["colab-bootstrap"]},
-        ),
-    ]
+    # The local cantilever runs with bundled FemoraX and needs no OpenSees setup.
+    if source == ROOT / "examples/tutorials/elastic_cantilever.py":
+        for cell in notebook.cells:
+            if cell.cell_type == "code":
+                cell.source = "\n".join(
+                    line for line in cell.source.splitlines() if not line.startswith("# --8<--")
+                ).strip()
+    else:
+        insert_at = 1 if notebook.cells and notebook.cells[0].cell_type == "markdown" else 0
+        notebook.cells[insert_at:insert_at] = [
+            nbformat.v4.new_markdown_cell(
+                COLAB_SETUP_MARKDOWN,
+                metadata={"tags": ["colab-bootstrap"]},
+            ),
+            nbformat.v4.new_code_cell(
+                _colab_setup_code(source),
+                metadata={"tags": ["colab-bootstrap"]},
+            ),
+        ]
     notebook.cells.extend(_postprocess_cells(source))
     notebook.metadata["kernelspec"] = {
         "display_name": "Python 3",

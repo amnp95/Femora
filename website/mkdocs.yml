@@ -163,7 +163,6 @@ nav:
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
       - 'Verification: OpenSees and FemoraX':
           - Gallery: verification/index.md
-          - 'Elastic Cantilever': verification/elastic-cantilever.md
           - 'Layered Elastic Soil Column': verification/layered-elastic-soil-column.md
           - 'Nonlinear Layered Soil Column': verification/nonlinear-layered-soil-column.md
           - 'Steel Braced Frame': verification/braced-frame.md

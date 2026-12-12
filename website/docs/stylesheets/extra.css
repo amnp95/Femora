@@ -358,12 +358,21 @@
     font-weight: 600;
 }
 
-.femora-embed--cantilever iframe {
-    height: auto;
-    aspect-ratio: 1000 / 410;
+.femora-embed.femora-embed--cantilever iframe {
+    height: calc(31.5625cqw + 78px);
+}
+
+.cantilever-result {
+    display: block;
+    width: 100%;
+    max-width: 580px;
+    margin: auto;
 }
 
 .femora-embed--cantilever {
+    container-type: inline-size;
+    max-width: 640px;
+    margin-inline: auto;
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -683,10 +692,6 @@
 
     .femora-embed iframe {
         height: 340px;
-    }
-
-    .femora-embed--cantilever iframe {
-        height: auto;
     }
 }
 

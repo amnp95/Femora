@@ -5,10 +5,18 @@ icon: material/check-decagram-outline
 
 # Verification: OpenSees and FemoraX
 
-Start with the [elastic cantilever](elastic-cantilever.md). Running
+Start with the [elastic cantilever](../tutorials/elastic-cantilever.md). Running
 `model.run()` uses the bundled FemoraX solver. You can export the same
 model to Tcl for an independent OpenSees comparison. The examples below
 show the recorded responses alongside analytical solutions where available.
+
+??? example "Cantilever comparison on TACC"
+    [View the original load–deflection plot](../assets/verification/elastic-cantilever.png).
+
+    | Solver | Tip deflection (m) | Largest difference from $P L^3 / (3 E I)$ over the ten steps |
+    |---|---|---|
+    | OpenSees | $-8.000000002 \times 10^{-4}$ | $2.2 \times 10^{-15}$ |
+    | FemoraX | $-8.000000002 \times 10^{-4}$ | $1.2 \times 10^{-15}$ |
 
 Two comparisons appear where they differ:
 
@@ -24,7 +32,7 @@ the numbers shown stay true. The scripts are in
 [`examples/verification`](https://github.com/GeotechUW/Femora/tree/main/examples/verification).
 
 <div class="learning-gallery">
-  <a class="learning-card" href="elastic-cantilever/">
+  <a class="learning-card" href="../tutorials/elastic-cantilever/">
     <div class="learning-card__preview">
       <img src="../assets/verification/elastic-cantilever.png" alt="Tip load against tip deflection, OpenSees, FemoraX and the closed form">
     </div>

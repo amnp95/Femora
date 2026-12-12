@@ -10,12 +10,7 @@ Browse complete, guided Femora workflows.
 <div class="learning-gallery">
   <a class="learning-card" href="elastic-cantilever/">
     <div class="learning-card__preview">
-      <iframe
-        src="../assets/tutorials/elastic-cantilever/index.html"
-        title="Elastic cantilever model preview"
-        loading="lazy"
-        tabindex="-1"
-      ></iframe>
+      <img src="../assets/tutorials/elastic-cantilever/shape.svg" alt="Cantilever deflection along the beam">
     </div>
     <div class="learning-card__body">
       <p class="learning-card__sequence">Tutorial 01</p>

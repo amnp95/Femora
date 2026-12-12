@@ -1,17 +1,12 @@
 # Verification: OpenSees and FemoraX
 
-The cantilever uses the local solver bundled with Femora. From the repository
-root, run the following command.
+The cantilever check runs the [tutorial](../tutorials/elastic_cantilever.py)
+and compares all ten steps with beam theory. Set `FEMORA_OPENSEES` to
+include OpenSees in the comparison.
 
 ```bash
 python examples/verification/elastic_cantilever.py
 ```
-
-The script always checks the analytical displacement. Set `FEMORA_OPENSEES`
-to run an additional comparison with OpenSees. Each run has a new directory
-containing `model.femorax.h5`, `run.log`, `results.json` and the recorder output.
-The script prints the manifest path. You can reopen the saved run with
-`fm.results.load(path)`.
 
 The remaining cases use the shared export and execution helpers. For example,
 to compare the layered elastic column with two installed solvers, run
