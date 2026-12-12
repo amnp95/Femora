@@ -19,6 +19,52 @@ This reference is organized by responsibility, rather than by file format or
 model type. Start with general results access, then use a specialized
 postprocessing or visualization interface when you need it.
 
+## Run A Model And Reopen Its Outputs
+
+`model.run()` returns a [RunResults][femora.results.run.RunResults] mapping.
+Only recorders added to the process produce entries. Their names default to
+their file stems. A run with no recorders still has a log and a manifest.
+
+```python
+results = model.run()
+print(results.manifest)
+print(list(results))
+```
+
+For one recorder, use `with results.open() as data:`. With multiple recorders,
+select by name or by the recorder object. The name also works when you reopen
+the run later using [load][femora.results.run.load]. Each recorder can have
+its own mesh and sample times.
+
+```python
+import femora as fm
+
+saved = fm.results.load("simulation/results.json")
+with saved["stations"].open() as data:
+    acceleration = data.point_history("acceleration", node_tag=5, component="x")
+```
+
+The manifest stores relative paths. Move the entire run directory together.
+Loading the manifest does not open any recorder files. For external formats
+use the output's `path` or `paths` with the appropriate application, or register
+a reader with `fm.results.register_reader`. A manifest can reference an
+external database such as a VisIt file without a built-in Python reader.
+
+### Reading Large Outputs
+
+Calling `mesh()` materializes geometry. VTKHDF coordinate and node tag searches
+scan bounded blocks, so their time can grow with the point count. Prefer station
+recorders for repeated histories. To process one sample in bounded memory,
+select a range of local indices with `start` and `stop`, or stream all blocks.
+For a partitioned output, `open(partition=i)` opens just file `i`.
+
+```python
+with saved["soil"].open() as data:
+    peak = 0.0
+    for block in data.iter_blocks("displacement", step=-1, component="z"):
+        peak = max(peak, abs(block).max())
+```
+
 ## How The Package Fits Together
 
 ```text
@@ -206,6 +252,7 @@ from .base import (
 )
 from .exceptions import ResultError, ResultFormatError, UnsupportedResultOperation
 from .readers import VTKHDFResultReader
+from .run import RecorderOutput, RunResults, load
 from .registry import reader_registry
 from .result_set import PointSelection, ResultSet, open_results
 from .visualization import DeformationRenderer
@@ -259,6 +306,9 @@ __all__ = [
     "ResultFormatError",
     "ResultReader",
     "ResultSet",
+    "RecorderOutput",
+    "RunResults",
+    "load",
     "UnsupportedResultOperation",
     "VTKHDFResultReader",
     "open",

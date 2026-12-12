@@ -64,6 +64,7 @@ class VTKHDFResultReader(ResultReader):
     """
 
     __doc_controls__ = {"members": [
+        "iter_coordinates", "iter_blocks",
         "capabilities", "times", "number_of_steps", "number_of_points",
         "number_of_cells", "available_point_responses", "available_cell_responses",
         "mesh", "point_history", "cell_history", "point_frame", "cell_frame", "close",
@@ -161,14 +162,61 @@ class VTKHDFResultReader(ResultReader):
         return int(self.mesh.n_cells)
 
     def _first_mesh_count(self, name):
-        counts = np.asarray(self._vtkhdf[name][()]).reshape(-1)
+        counts = self._vtkhdf[name]
         steps = self._vtkhdf["Steps"]
         if "PartOffsets" in steps and "NumberOfParts" in steps:
             start = int(steps["PartOffsets"][0])
             parts = int(steps["NumberOfParts"][0])
-            return int(counts[start:start+parts].sum())
+            return int(counts[start:start+parts].sum(dtype=np.int64))
         # OpenSees appends a count for every transient step, not extra cells.
-        return int(counts[0]) if self.number_of_steps > 1 else int(counts.sum())
+        return int(counts[0]) if self.number_of_steps > 1 else int(counts[()].sum(dtype=np.int64))
+
+    def iter_coordinates(self, chunk_size=100_000):
+        """Yield local start indices and XYZ slices of the first recorded mesh.
+
+        Args:
+            chunk_size: Maximum points per slice.
+
+        Yields:
+            Pairs of local start index and a coordinate array.
+        """
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be positive")
+        points = self._vtkhdf["Points"]
+        count = self.number_of_points
+        for start in range(0, count, chunk_size):
+            yield start, points[start:min(start + chunk_size, count)]
+
+    def iter_blocks(self, field, *, step=-1, location="point", chunk_size=100_000,
+                    start=0, stop=None, component=None):
+        """Read a bounded range of one field directly from HDF5.
+
+        Args:
+            field: Dataset name such as displacement or stress3D6.
+            step: Sample index, counted from the end if negative.
+            location: Either point or cell.
+            chunk_size: Maximum entities per read.
+            start: First local entity index.
+            stop: Exclusive local end index. Defaults to the entity count.
+            component: Optional component number or x, y, z.
+
+        Yields:
+            NumPy arrays in increasing local index order.
+        """
+        if location not in ("point", "cell") or chunk_size <= 0:
+            raise ValueError("Use point or cell and a positive chunk_size")
+        group = "PointData" if location == "point" else "CellData"
+        values, offsets = self._response_data(group, field)
+        count = self._entity_count(group)
+        stop = count if stop is None else stop
+        if not 0 <= start <= stop <= count:
+            raise IndexError(f"Invalid range [{start}, {stop}) for {count} entities")
+        base = int(offsets[step])
+        if base < 0 or base + stop > values.shape[0]:
+            raise ResultFormatError(f"Invalid offset for {field} at step {step}")
+        for first in range(start, stop, chunk_size):
+            rows = slice(base + first, base + min(first + chunk_size, stop))
+            yield values[rows] if component is None else values[rows, self._component_index(values, component)]
 
     def point_history(
         self,
@@ -273,7 +321,7 @@ class VTKHDFResultReader(ResultReader):
                 f"{location} index {entity_index} is outside [0, {entity_count})"
             )
         values, offsets = self._response_data(location, response)
-        indices = offsets[()] + entity_index
+        indices = offsets[()].astype(np.int64, copy=False) + entity_index
         # Regular transient meshes permit a strided read instead of expensive
         # HDF5 fancy indexing over thousands of individual samples.
         stride = int(indices[1] - indices[0]) if len(indices) > 1 else 0
@@ -328,6 +376,10 @@ class VTKHDFResultReader(ResultReader):
     def _select_component(values: np.ndarray, component: Component) -> np.ndarray:
         if component is None:
             return values
+        return values[:, VTKHDFResultReader._component_index(values, component)]
+
+    @staticmethod
+    def _component_index(values, component):
         if values.ndim < 2:
             raise ValueError("A component cannot be selected from a scalar response")
         index = (
@@ -341,7 +393,7 @@ class VTKHDFResultReader(ResultReader):
             raise IndexError(
                 f"Component {component!r} is unavailable for shape {values.shape}"
             )
-        return values[:, index]
+        return index
 
     def close(self) -> None:
         """Close the HDF5 handle; context-manager exit calls this automatically."""

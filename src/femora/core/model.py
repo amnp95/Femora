@@ -13,6 +13,8 @@ import numpy as np
 
 if TYPE_CHECKING:
     import pyvista as pv
+    from femora.results import RunResults
+    from pathlib import Path
 
 from femora.core.material_manager import MaterialManager
 from femora.core.element_base import Element
@@ -109,6 +111,7 @@ class Model:
             "set_model_info",
             "set_results_folder",
             "get_results_folder",
+            "run",
             "export_to_tcl",
             "export_to_vtk",
             "export_to_json",
@@ -295,6 +298,36 @@ class Model:
         from femora.io.export_json import export_to_json as _export_to_json
 
         return _export_to_json(self, filename=filename, indent=indent)
+
+    def run(self, *, output_dir: str | Path | None = None, show_output: bool = False) -> RunResults:
+        """Run the current process locally with FemoraX.
+
+        Args:
+            output_dir: Parent for a new, independent run directory. Defaults
+                to model_path or the current directory. Use relative recorder
+                paths and results folders within the run.
+            show_output: Stream solver output to the console as well as run.log.
+
+        Returns:
+            RunResults: Execution metadata and lazy descriptions of the
+            recorders in the process. No recorder is added automatically.
+
+        Raises:
+            RuntimeSetupError: FemoraX could not be found.
+            RuntimeExecutionError: Execution failed or an expected output is missing.
+            NotImplementedError: A component cannot be exported to FemoraX.
+
+        Example:
+            ```python
+            def recorded_times(model):
+                results = model.run()
+                with results.open() as response:
+                    return response.times
+            ```
+        """
+        from femora.io.run_model import run_model
+
+        return run_model(self, output_dir=output_dir, show_output=show_output)
 
     def export(self, filename: str | None = None) -> bool:
         """Export the model as a FemoraX model file.

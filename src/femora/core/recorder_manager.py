@@ -254,6 +254,7 @@ class RecorderManager:
     def vtkhdf(
         self,
         *,
+        name: str | None = None,
         file_base_name: str = "",
         resp_types: list[str] | None = None,
         delta_t: float | None = None,
@@ -268,7 +269,8 @@ class RecorderManager:
         """Create a VTK HDF recorder.
 
         Args:
-            file_base_name: Base name of the file to which output is sent (required).
+            name: Optional result key. Defaults to the file stem.
+            file_base_name: Output filename. Defaults to name when given.
             resp_types: Requested fields (required). Nodal fields are
                 ``disp``, ``vel``, ``accel``. Element fields are
                 ``force2D``, ``force3D``, ``localForce2D``, ``localForce3D``,
@@ -315,8 +317,11 @@ class RecorderManager:
             selection["group"] = group
         if nodes is not None:
             selection["nodes"] = nodes
+        if name is not None and (not isinstance(name, str) or not name.strip()):
+            raise ValueError("Recorder name must be a nonempty string")
         recorder = VTKHDFRecorder(
-            file_base_name=file_base_name,
+            name=name,
+            file_base_name=file_base_name or name or "",
             resp_types=[] if resp_types is None else resp_types,
             delta_t=delta_t,
             r_tol_dt=r_tol_dt,

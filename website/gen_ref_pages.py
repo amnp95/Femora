@@ -335,6 +335,13 @@ of lifecycle work an advanced component performs.
 MANUAL_PACKAGE_PAGES: dict[str, dict] = {
     "femora.results": {
         "modules": {
+            "run": {
+                "nav": ("Reading Results", "Reopen A Run"),
+                "slug_parts": ("load", "index.md"),
+                "title": "Reopen A Run",
+                "order": 3,
+                "options": {"members": ["load"], "show_root_heading": False},
+            },
             "result_set": {
                 "nav": ("Reading Results", "Open Result Files"),
                 "slug_parts": ("open-results", "index.md"),
@@ -352,6 +359,16 @@ MANUAL_PACKAGE_PAGES: dict[str, dict] = {
             },
         },
         "classes": {
+            "RunResults": {
+                "nav": ("Reading Results", "RunResults"),
+                "slug_parts": ("RunResults", "index.md"),
+                "title": "RunResults", "order": 4,
+            },
+            "RecorderOutput": {
+                "nav": ("Reading Results", "RecorderOutput"),
+                "slug_parts": ("RecorderOutput", "index.md"),
+                "title": "RecorderOutput", "order": 5,
+            },
             "ResultSet": {
                 "nav": ("Reading Results", "ResultSet"),
                 "slug_parts": ("ResultSet", "index.md"),
