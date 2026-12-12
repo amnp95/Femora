@@ -47,6 +47,10 @@ femora-plot .plot-legend span::before {
     margin-right: .45em;
 }
 
+femora-plot .plot-legend .dashed::before {
+    background: repeating-linear-gradient(90deg, var(--series) 0 6px, transparent 6px 10px);
+}
+
 femora-plot .plot-legend .scatter::before {
     width: .7em;
     height: .7em;

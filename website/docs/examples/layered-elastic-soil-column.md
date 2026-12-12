@@ -35,71 +35,120 @@ The cross section is 1 m × 1 m. Each row of the table defines one mesh part,
 listed from the fixed base up to the free surface. The resulting mesh has
 25 `SSPbrick` elements and 104 nodes.
 
-## Build the column
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js"></script>
 
-Run the example from the Femora checkout so the two sweep files in
-`examples/inputs/motions` are available.
+## Input motion
+
+The base shakes horizontally for 50 s. The sweep starts slowly and
+increases in frequency, exciting several modes of the soil column in one run.
+
+??? example "Explore the input sweep"
+    === "Applied motion"
+
+        <femora-plot src="../../assets/examples/layered-elastic-soil-column/sweep.json" name="sweep" size="wide">Horizontal base acceleration over the 50 s analysis.</femora-plot>
+
+    === "3 to 12 seconds"
+
+        <femora-plot src="../../assets/examples/layered-elastic-soil-column/sweep.json" name="detail">The cycles get shorter as the frequency increases.</femora-plot>
+
+    The plot keeps the minimum and maximum in each short time window.
+    The solver uses the full input record.
+
+    [View the original sweep figure](../assets/examples/layered-elastic-soil-column/frequency-sweep.png)
+
+## Build the model
+
+Run the tabs in order in one Python session, or run the complete example
+from the Femora repository root.
 
 ```bash
 python examples/site_response/layered_elastic_soil_column.py
 ```
 
-Use kN, m and s. Divide unit weight by gravitational acceleration to get
-mass density. The Rayleigh damping ratio is 3% at 2.76 Hz and 13.84 Hz.
+=== "1. Profile"
+
+    Use kN, m and s. Enter the layers from the base up. The final two
+    values in each row give the layer thickness and the element height.
+
+    ```python
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:configuration"
+    ```
+
+=== "2. Mesh"
+
+    Start at $z=-18$ m. Each layer starts at the top of the previous
+    one. Divide unit weight by gravity to obtain density and convert
+    $E=2G(1+\nu)$ from Pa to kPa. The negative body force acts downward.
+
+    All layers share a Rayleigh damping ratio of 3% at 2.76 Hz and 13.84 Hz.
+
+    ```python
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:layered-mesh"
+    ```
+
+=== "3. Boundaries"
+
+    Merge coincident nodes at layer interfaces. Tie the nodes at each
+    elevation so each horizontal slice moves as a unit. Fix the three
+    translations at the base. The column can now carry shear waves vertically.
+
+    ```python
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:assembly-and-constraints"
+    ```
+
+=== "4. Loading"
+
+    Let the column settle under gravity. Then apply the base motion in
+    the global $x$ direction. Multiply the input in units of $g$ by 9.81
+    to obtain m/s².
+
+    ```python
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:gravity"
+    ```
+
+=== "5. Recorders and analysis"
+
+    Record acceleration every 0.002 s for the frequency analysis.
+    Save the displacement, velocity and acceleration fields less often
+    (every 0.01 s) to visualize the deformation.
+
+    ```python
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:record"
+
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:run"
+    ```
+
+## Run the model
 
 ```python
---8<-- "examples/site_response/layered_elastic_soil_column.py:configuration"
+--8<-- "examples/site_response/layered_elastic_soil_column.py:solve"
 ```
 
-For each layer, convert $G$ from Pa to kPa and compute $E=2G(1+\nu)$.
-The negative body force applies the soil’s weight in the vertical direction.
+## Read the results
 
-```python
---8<-- "examples/site_response/layered_elastic_soil_column.py:layered-mesh"
-```
+=== "1. Surface acceleration"
 
-Merge coincident nodes between layers. Tie the nodes at each elevation
-so that each horizontal slice moves as a unit. These laminar constraints
-let the narrow three-dimensional mesh represent one-dimensional wave
-propagation. Restrain all three translations at the base.
+    Open the `column` recorder and read one surface node. Uniform
+    excitation gives acceleration relative to the base. Add the base
+    acceleration at each recorded time to recover absolute motion.
 
-```python
---8<-- "examples/site_response/layered_elastic_soil_column.py:assembly-and-constraints"
-```
+    ```python
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:surface"
+    ```
 
-## Apply gravity and shake the base
+=== "2. Amplification"
 
-The gravity stage brings the soil to rest before shaking starts. The input
-record gives acceleration in units of $g$. Multiply by 9.81 to obtain m/s²
-and apply the motion along the global $x$ axis.
+    Use the surface history from the first tab. Interpolate onto a
+    uniform time grid because FemoraX records at solver steps. Divide
+    the surface Fourier amplitude by the base amplitude at each frequency,
+    skipping frequencies where the input is below 0.1% of its maximum.
 
-??? example "View the input sweep"
-    ![Horizontal base acceleration during the frequency sweep](../assets/examples/layered-elastic-soil-column/frequency-sweep.png){ loading=lazy }
+    ```python
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:transfer"
+    ```
 
-```python
---8<-- "examples/site_response/layered_elastic_soil_column.py:gravity"
-```
-
-The `column` recorder requests acceleration every 0.002 s. A second
-recorder, `site_response`, requests displacement, velocity and acceleration
-every 0.01 s for visualizing the deformation. Run both in the same
-50 s dynamic analysis.
-
-```python
---8<-- "examples/site_response/layered_elastic_soil_column.py:run"
-```
-
-## Read the surface motion
-
-Open `results["column"]` to read the horizontal acceleration at one
-surface node. Uniform excitation gives motion relative to the base.
-Add the base acceleration at each recorded time to recover absolute motion.
-
-```python
---8<-- "examples/site_response/layered_elastic_soil_column.py:surface"
-```
-
-## Identify the resonant frequencies
+## Response of the column
 
 === "Amplification"
 
@@ -122,18 +171,6 @@ Add the base acceleration at each recorded time to recover absolute motion.
       </video>
     </div>
 
-<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
-<script type="module" src="../../javascripts/femora-plot.js"></script>
-
-FemoraX records at solver steps, so the actual sample times can differ
-from the requested interval. Interpolate onto a uniform grid before
-taking the Fourier transform. Exclude frequencies where the input amplitude
-is below 0.1% of its maximum to avoid dividing by a nearly zero value.
-
-```python
---8<-- "examples/site_response/layered_elastic_soil_column.py:transfer"
-```
-
 ??? example "Run the same model with OpenSees"
     Export the model from Python.
 
@@ -154,6 +191,12 @@ Both solvers predict the strongest amplification at **3.52 Hz**, close to
 the analytical value of **3.55 Hz**. Their acceleration histories agree
 most closely when they use the same integration scheme and time step.
 
+<femora-plot src="../../assets/examples/layered-elastic-soil-column/comparison.json" name="comparison" size="wide">FemoraX and OpenSees peak at 3.52 Hz. The analytical peak is at 3.55 Hz.</femora-plot>
+
+The lines show the default FemoraX run and the analytical solution.
+The four markers show the published OpenSees peaks. The original plots
+below include the complete OpenSees curves.
+
 **Matched time integration**
 
 Both solvers use Newton iterations and Newmark average acceleration
@@ -165,9 +208,7 @@ peak**. The automated check allows $10^{-6}$ of that peak.
 model.analysis.dynamic(final_time=50.0, scheme="implicit", dt=0.001)
 ```
 
-<div class="femora-result-figure" markdown>
-[Transfer functions for FemoraX, OpenSees and the analytical solution with matched time integration](../assets/verification/layered-elastic-soil-column-same-procedure.png){ .comparison-figure }
-</div>
+[View the original matched-step comparison](../assets/verification/layered-elastic-soil-column-same-procedure.png)
 
 **Default time integration**
 
@@ -177,9 +218,7 @@ differences at 0.9 of the stable step, about 0.00075 s. The largest
 difference in relative surface acceleration rose to **2.2% of the peak**
 ($2.2 \times 10^{-2}$). The shift is clearest at the fourth resonance.
 
-<div class="femora-result-figure" markdown>
-[Transfer functions for the two solvers using their default integration schemes and the analytical solution](../assets/verification/layered-elastic-soil-column-own-defaults.png){ .comparison-figure }
-</div>
+[View the original default-step comparison](../assets/verification/layered-elastic-soil-column-own-defaults.png)
 
 **Resonance peaks**
 
@@ -220,15 +259,6 @@ the transfer function. Only the matched procedure has a pass/fail tolerance.
 
 <script defer src="../../javascripts/comparison.js"></script>
 
-??? example "Post-process a saved run"
-    Use `results.manifest` to locate the saved run. Pass that file to the
-    companion script to draw the analytical comparison without rerunning
-    the model. Omit `--plot-only` to also generate the deformation movie.
-
-    ```bash
-    python examples/site_response/layered_elastic_soil_column_postprocess.py path/to/results.json --plot-only
-    ```
-
 ??? example "View the complete Python script"
     ```python
     --8<-- "examples/site_response/layered_elastic_soil_column.py:configuration"
@@ -239,7 +269,11 @@ the transfer function. Only the matched procedure has a pass/fail tolerance.
 
     --8<-- "examples/site_response/layered_elastic_soil_column.py:gravity"
 
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:record"
+
     --8<-- "examples/site_response/layered_elastic_soil_column.py:run"
+
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:solve"
 
     --8<-- "examples/site_response/layered_elastic_soil_column.py:surface"
 

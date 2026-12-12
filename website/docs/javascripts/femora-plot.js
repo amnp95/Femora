@@ -71,7 +71,7 @@ function draw(host, plot) {
     const color = `var(--plot-${i % 4})`;
     const key = document.createElement("span");
     key.style.setProperty("--series", color);
-    key.className = kind;
+    key.className = kind === "line" && i === 1 ? "dashed" : kind;
     key.textContent = label;
     legend.append(key);
     const coords = points.map(([a, b]) => {
@@ -80,7 +80,8 @@ function draw(host, plot) {
       return [px, py];
     });
     if (kind === "line") {
-      svg(chart, "polyline", {points: coords.join(" "), stroke: color, "stroke-width": 2.5, fill: "none"});
+      const line = svg(chart, "polyline", {points: coords.join(" "), stroke: color, "stroke-width": 2.5, fill: "none"});
+      if (key.className === "dashed") line.setAttribute("stroke-dasharray", "6 4");
     } else if (kind === "scatter") {
       for (const [cx, cy] of coords) {
         svg(chart, "circle", {cx, cy, r: 5, fill: color, stroke: "var(--md-default-bg-color)"});
@@ -133,7 +134,18 @@ function inspect(chart, fragment, samples, plot) {
 }
 
 customElements.define("femora-plot", class extends HTMLElement {
-  async connectedCallback() {
+  connectedCallback() {
+    const panel = this.closest("details:not([open])");
+    if (!panel) return this.renderPlot();
+    const reveal = () => {
+      if (!panel.open) return;
+      panel.removeEventListener("toggle", reveal);
+      this.renderPlot();
+    };
+    panel.addEventListener("toggle", reveal);
+  }
+
+  async renderPlot() {
     try {
       const data = await load(this.getAttribute("src"));
       draw(this, data[this.getAttribute("name")]);
