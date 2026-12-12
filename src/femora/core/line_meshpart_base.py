@@ -27,7 +27,29 @@ class LineMeshPart(MeshPart):
 
     __doc_controls__ = {"summary": True, "members": ["is_elemnt_compatible"]}
 
-    _compatible_elements = ["DispBeamColumn", "ForceBeamColumn", "ElasticBeamColumn", "NonlinearBeamColumn"]
+    _compatible_elements = [
+        "DispBeamColumn", "ForceBeamColumn", "ElasticBeamColumn", "NonlinearBeamColumn", "trussSection",
+    ]
+
+    @staticmethod
+    def _is_truss(element: Element) -> bool:
+        return element.element_type.lower() == "trusssection"
+
+    def is_element_compatible(self, element: Element) -> bool:
+        """Check the section and any required beam transformation.
+
+        Args:
+            element: Element template for the line mesh.
+
+        Returns:
+            True for a section truss or a supported beam with a transformation.
+        """
+        if not self.is_elemnt_compatible(element.element_type) or element.get_section() is None:
+            return False
+        return self._is_truss(element) or element.get_transformation() is not None
+
+    def _translation_count(self) -> int:
+        return min(3, self.element.get_ndof()) if self._is_truss(self.element) else 3
 
     def _resolve_density(
         self,
@@ -61,6 +83,11 @@ class LineMeshPart(MeshPart):
 
         element_mass = float(self.element.get_mass_per_length())
         if resolved_density > 0.0 and element_mass > 0.0:
+            if self._is_truss(self.element):
+                raise ValueError(
+                    "Truss mass would be counted twice. Use element rho or mesh density "
+                    "(including mass_per_length), not both."
+                )
             warnings.warn(
                 f"Line meshpart '{self.user_name}' has meshpart density and its element "
                 f"also has massDens={element_mass}. Femora will export nodal mass "
@@ -73,11 +100,11 @@ class LineMeshPart(MeshPart):
         return resolved_density
 
     def _get_section_mass_properties(self) -> tuple[float, float, float, float]:
-        section = getattr(self.element, '_section', None)
+        section = self.element.get_section()
         if section is None:
             raise ValueError("Line meshpart mass requires the element to have a section")
 
-        required = ("get_area", "get_Iy", "get_Iz")
+        required = ("get_area",) if self._is_truss(self.element) else ("get_area", "get_Iy", "get_Iz")
         missing = [name for name in required if not hasattr(section, name)]
         if missing:
             raise ValueError(
@@ -88,6 +115,9 @@ class LineMeshPart(MeshPart):
         area = float(section.get_area())
         if area <= 0.0:
             raise ValueError("Line meshpart mass requires a positive section area")
+
+        if self._is_truss(self.element):
+            return area, 0.0, 0.0, 0.0
 
         iy = float(section.get_Iy())
         iz = float(section.get_Iz())
@@ -106,6 +136,9 @@ class LineMeshPart(MeshPart):
         iz: float,
         j: float,
     ) -> tuple[float, float, float]:
+        if self._is_truss(self.element):
+            return 0.0, 0.0, 0.0
+
         m_rot = self.density * area * length / 2.0 * (length**2) / 4.0
         m_rx, m_ry, m_rz = m_rot, m_rot, m_rot
 

@@ -39,6 +39,8 @@ class LineMeshNamespace(_MeshPartNamespace):
     Definitions use the supplied element object and optional region. Factories
     return generated, registered parts; no section creation or final assembly
     is performed. Use density or mass_per_length, not both, for line mass input.
+    Mesh density assigns translational mass to beams and trusses and rotational
+    inertia to beams. For trusses with positive element rho, omit mesh density.
     """
 
     __doc_controls__ = {"summary": True, "members": ["single_line", "structured_lines"]}
