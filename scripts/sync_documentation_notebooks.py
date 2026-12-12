@@ -260,12 +260,16 @@ def _render_notebook(source: Path) -> str:
         and notebook.cells[0].source.startswith("# ===")
     ):
         notebook.cells.pop(0)
-    # The local tutorials run with bundled FemoraX and need no OpenSees setup.
-    if source.parent == ROOT / "examples/tutorials" and source.stem in {"elastic_cantilever", "steel02"}:
+    # These local models use bundled FemoraX and need no OpenSees setup.
+    if source.relative_to(ROOT).as_posix() in {
+        "examples/tutorials/elastic_cantilever.py",
+        "examples/tutorials/steel02.py",
+        "examples/site_response/layered_elastic_soil_column.py",
+    }:
         for cell in notebook.cells:
             if cell.cell_type == "code":
                 cell.source = "\n".join(
-                    line for line in cell.source.splitlines() if not line.startswith("# --8<--")
+                    line for line in cell.source.splitlines() if not line.lstrip().startswith("# --8<--")
                 ).strip()
     else:
         insert_at = 1 if notebook.cells and notebook.cells[0].cell_type == "markdown" else 0
