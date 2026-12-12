@@ -1,13 +1,10 @@
 """Run the cantilever tutorial and refresh or check its reduced plot data."""
 
-import argparse
-import json
-import os
 from pathlib import Path
-import runpy
-import tempfile
 
 import numpy as np
+
+from _publish_plots import publish
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,26 +69,5 @@ def plot_data(case):
     }
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Fail if published data is stale")
-    args = parser.parse_args()
-    # Keep model files and recorder output out of the checkout.
-    previous = Path.cwd()
-    with tempfile.TemporaryDirectory() as folder:
-        try:
-            os.chdir(folder)
-            plots = plot_data(runpy.run_path(str(SOURCE)))
-        finally:
-            os.chdir(previous)
-    data = json.dumps(plots, allow_nan=False, separators=(",", ":")) + "\n"
-    if args.check:
-        if not DATA.exists() or DATA.read_text() != data:
-            raise SystemExit("Stale plot data. Run python scripts/cantilever_plots.py")
-    else:
-        DATA.write_text(data)
-    print(f"{'Checked' if args.check else 'Updated'} {DATA.name}")
-
-
 if __name__ == "__main__":
-    main()
+    publish(SOURCE, DATA, plot_data)

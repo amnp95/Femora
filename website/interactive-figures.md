@@ -76,3 +76,16 @@ check when FemoraX is available. Both commands are separate from the site build.
 
 For large analyses, extract a small set of histories, profiles or envelope
 points from an existing run offline. Keep full recorder files outside the site.
+
+### Cyclic material plots
+
+Run `python scripts/steel02_plots.py --check` to check the axial force at
+every step, the initial Steel02 loading curve and the saved cyclic response.
+Set `FEMORA_OPENSEES` to an OpenSees executable with VTKHDF support to compare
+extensions and end forces at every step. Omit `--check` to regenerate the JSON.
+
+Keep samples in loading order. Sorting by strain would connect different
+branches of a hysteresis loop. The Steel02 example samples more densely
+near the reversals and retains the final unloaded point. Optional `xTicks`
+and `yTicks` arrays set axis limits and labels. Give increasing values that
+span all points, including zero where useful.

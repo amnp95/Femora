@@ -21,12 +21,17 @@ function svg(parent, tag, attributes, text = "") {
   return element;
 }
 
-function scale(values, start, end) {
-  const low = Math.min(...values);
-  const high = Math.max(...values);
+function scale(values, start, end, ticks) {
+  const min = Math.min(...values), max = Math.max(...values);
+  if (ticks && (ticks.length < 2 || ticks[0] > min || ticks[ticks.length - 1] < max ||
+      ticks.some((v, i) => !Number.isFinite(v) || (i && v <= ticks[i - 1])))) {
+    throw Error("Ticks must increase and cover the data range");
+  }
+  const low = ticks ? ticks[0] : min;
+  const high = ticks ? ticks[ticks.length - 1] : max;
   const span = high - low || 1;
   const project = value => start + (value - low) / span * (end - start);
-  const ticks = Array.from({length: 5}, (_, i) => low + span * i / 4);
+  ticks = ticks || Array.from({length: 5}, (_, i) => low + span * i / 4);
   return {project, ticks};
 }
 
@@ -38,8 +43,8 @@ function draw(host, plot) {
     throw Error("Expected finite coordinate pairs");
   }
   const preview = host.hasAttribute("preview");
-  const x = scale(points.map(p => p[0]), 65, 475);
-  const y = scale(points.map(p => p[1]), 244, 20);
+  const x = scale(points.map(p => p[0]), 65, 475, plot.xTicks);
+  const y = scale(points.map(p => p[1]), 244, 20, plot.yTicks);
   const fragment = document.createDocumentFragment();
   const legend = document.createElement("div");
   legend.className = "plot-legend";
@@ -47,15 +52,15 @@ function draw(host, plot) {
   const chart = svg(fragment, "svg", {
     viewBox: "0 0 500 306", role: "img", "aria-label": plot.y + " versus " + plot.x
   });
-  const grid = svg(chart, "g", {stroke: "currentColor", "stroke-opacity": .16});
+  const grid = svg(chart, "g", {stroke: "currentColor"});
   for (const v of x.ticks) {
     const px = x.project(v);
-    svg(grid, "path", {d: `M${px} 20V244`});
+    svg(grid, "path", {"stroke-opacity": v === 0 ? .45 : .16, d: `M${px} 20V244`});
     svg(chart, "text", {x: px, y: 266}, format(v));
   }
   for (const v of y.ticks) {
     const py = y.project(v);
-    svg(grid, "path", {d: `M65 ${py}H475`});
+    svg(grid, "path", {"stroke-opacity": v === 0 ? .45 : .16, d: `M65 ${py}H475`});
     svg(chart, "text", {x: 56, y: py + 5, "text-anchor": "end"}, format(v));
   }
   svg(chart, "text", {x: 270, y: 295}, plot.x);
