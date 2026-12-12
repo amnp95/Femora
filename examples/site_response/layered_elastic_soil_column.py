@@ -161,3 +161,27 @@ if __name__ == "__main__":
     peak = np.argmax(amplification)
     print(f"Strongest amplification = {amplification[peak]:.1f} at {frequency[peak]:.2f} Hz")
     # --8<-- [end:transfer]
+
+# %% [markdown]
+# ## Create a deformation video (optional)
+# Set WRITE_VIDEO to True to save the movie from the recorded displacement field.
+
+# %%
+# --8<-- [start:video]
+WRITE_VIDEO = False
+if __name__ == "__main__" and WRITE_VIDEO:
+    with results["site_response"].open() as response:
+        # Color each element by the elevation of its center.
+        mesh = response.mesh()
+        elevation = mesh.cell_centers().points[:, 2]
+        mesh.cell_data["Soil layer"] = np.digitize(elevation, [-8.0, -2.0])
+
+        movie = response.deformation_renderer()
+        movie.deform_by("displacement", scale=15)
+        movie.color_by(
+            "Soil layer", location="cell", categories=True,
+            cmap=["#315c6d", "#c59652", "#b65f3a"], show_scalar_bar=False,
+        )
+        movie.set_view(background="#f6f4ef")
+        movie.write(results.output_dir / "response.mp4", stride=2, frame_rate=50)
+# --8<-- [end:video]

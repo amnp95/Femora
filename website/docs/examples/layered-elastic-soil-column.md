@@ -125,7 +125,7 @@ python examples/site_response/layered_elastic_soil_column.py
     --8<-- "examples/site_response/layered_elastic_soil_column.py:run"
     ```
 
-## Read the results
+## Results
 
 === "1. Surface acceleration"
 
@@ -147,6 +147,19 @@ python examples/site_response/layered_elastic_soil_column.py
     ```python
     --8<-- "examples/site_response/layered_elastic_soil_column.py:transfer"
     ```
+
+=== "3. Create a video"
+
+    Set `WRITE_VIDEO` to `True` to save `response.mp4` in the run directory.
+    The renderer reads the displacement field one frame at a time, exaggerates
+    motion by a factor of 15 and colors the three soil strata by depth.
+
+    ```python
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:video"
+    ```
+
+    To make a quick preview, increase `stride` from 2 to 20. This samples
+    fewer recorded frames without changing the analysis.
 
 ## Response of the column
 
@@ -270,4 +283,6 @@ the transfer function. Only the matched procedure has a pass/fail tolerance.
     --8<-- "examples/site_response/layered_elastic_soil_column.py:surface"
 
     --8<-- "examples/site_response/layered_elastic_soil_column.py:transfer"
+
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:video"
     ```
