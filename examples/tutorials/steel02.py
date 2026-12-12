@@ -13,7 +13,6 @@
 
 # --8<-- [start:steel]
 import femora as fm
-import pyvista as pv
 
 # Use N, mm and MPa.
 LENGTH = 1000.0
@@ -33,8 +32,13 @@ bar = model.element.beam.truss(ndof=3, section=section)
 # %%
 # --8<-- [start:mesh]
 # Leave only the axial displacement at the right end free.
-line = pv.Line((0.0, 0.0, 0.0), (LENGTH, 0.0, 0.0), resolution=1)
-model.meshpart.general.external_mesh(user_name="specimen", element=bar, mesh=line)
+model.meshpart.line.single_line(
+    user_name="specimen",
+    element=bar,
+    x0=0.0, y0=0.0, z0=0.0,
+    x1=LENGTH, y1=0.0, z1=0.0,
+    number_of_lines=1,
+)
 model.assembler.create_section(["specimen"], num_partitions=0)
 model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
 model.constraint.sp.fix_x(xCoordinate=0.0, dofs=[1, 1, 1])
