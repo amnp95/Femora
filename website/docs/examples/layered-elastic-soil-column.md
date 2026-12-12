@@ -5,24 +5,11 @@ icon: material/file-document-outline
 
 # Layered Elastic Soil Column
 
-This example models the one-dimensional response of a five-layer elastic soil
-profile subjected to a horizontal frequency-sweep excitation.
+Which frequencies does an 18 m soil deposit amplify most? Apply a horizontal
+frequency sweep at the base and compare the acceleration at the ground
+surface with the motion entering the column.
 
-<div class="tutorial-actions" markdown>
-[:simple-googlecolab: Open in Colab](https://colab.research.google.com/github/GeotechUW/Femora/blob/main/examples/site_response/layered_elastic_soil_column.ipynb){ .tutorial-action .tutorial-action--colab target="_blank" rel="noopener" }
-[:material-code-braces: View source](https://github.com/GeotechUW/Femora/blob/main/examples/site_response/layered_elastic_soil_column.py){ .tutorial-action .tutorial-action--source target="_blank" rel="noopener" }
-</div>
-
-| | |
-|---|---|
-| **Application** | One-dimensional site response |
-| **Material behavior** | Layered linear elasticity |
-| **Analysis** | Gravity followed by transient excitation |
-| **Boundary condition** | Laminar column with a fixed base |
-| **Output** | VTKHDF displacement, velocity, and acceleration |
-| **Execution** | Serial |
-
-## Model
+## Soil profile
 
 <div class="femora-embed">
   <iframe
@@ -32,20 +19,9 @@ profile subjected to a horizontal frequency-sweep excitation.
   ></iframe>
 </div>
 
-The $1\text{ m} \times 1\text{ m}$ column extends from $z=-18\text{ m}$ to the
-ground surface. Each color identifies a material layer. Nodes at each elevation
-are tied with laminar constraints, so the narrow 3D mesh reproduces
-one-dimensional shear-wave propagation while retaining brick elements.
-
-### Applied motion
-
-The base acceleration is a frequency sweep whose frequency increases with
-time. This makes the model pass through a broad frequency range in one analysis
-and exposes the profile's principal amplification peaks.
-
-![Frequency-sweep base acceleration](../assets/examples/layered-elastic-soil-column/frequency-sweep.png)
-
-## Soil Profile
+Three soils make up the column. The bottom 10 m of dense Ottawa sand is
+divided into three mesh parts to vary the element height. Above it sit
+6 m of loose Ottawa sand and 2 m of dense Monterey sand.
 
 | Layer | Thickness (m) | $G$ (MPa) | Unit weight (kN/m$^3$) | $V_s$ (m/s) | Element height (m) |
 |---|---:|---:|---:|---:|---:|
@@ -55,128 +31,150 @@ and exposes the profile's principal amplification peaks.
 | Loose Ottawa | 6.0 | 75 | 19.1 | 196.27 | 0.5 |
 | Dense Monterey | 2.0 | 42 | 19.8 | 144.25 | 0.5 |
 
-The source uses a consistent kN-m-s unit system. It converts the tabulated SI
-stiffness and mass density before creating each Femora material.
+The cross section is 1 m × 1 m. Each row of the table defines one mesh part,
+listed from the fixed base up to the free surface. The resulting mesh has
+25 `SSPbrick` elements and 104 nodes.
 
-## Key Model Definitions
+## Build the column
 
-=== "Layers and mesh"
+Run the example from the Femora checkout so the two sweep files in
+`examples/inputs/motions` are available.
 
-    Each layer creates its own material, brick element, and mesh part from the
-    profile table.
+```bash
+python examples/site_response/layered_elastic_soil_column.py
+```
 
-    ```python
-    --8<-- "examples/site_response/layered_elastic_soil_column.py:layered-mesh"
-    ```
+Use kN, m and s. Divide unit weight by gravitational acceleration to get
+mass density. The Rayleigh damping ratio is 3% at 2.76 Hz and 13.84 Hz.
 
-=== "Assembly and boundaries"
+```python
+--8<-- "examples/site_response/layered_elastic_soil_column.py:configuration"
+```
 
-    Assembly joins the independently generated layers. Laminar constraints tie
-    equal-elevation boundary nodes, and the base restrains all translations.
+For each layer, convert $G$ from Pa to kPa and compute $E=2G(1+\nu)$.
+The negative body force applies the soil’s weight in the vertical direction.
 
-    ```python
-    --8<-- "examples/site_response/layered_elastic_soil_column.py:assembly-and-constraints"
-    ```
+```python
+--8<-- "examples/site_response/layered_elastic_soil_column.py:layered-mesh"
+```
 
-=== "Excitation and output"
+Merge coincident nodes between layers. Tie the nodes at each elevation
+so that each horizontal slice moves as a unit. These laminar constraints
+let the narrow three-dimensional mesh represent one-dimensional wave
+propagation. Restrain all three translations at the base.
 
-    A nonuniform Path time series drives a uniform x-direction excitation. The
-    VTKHDF recorder writes the full transient field response every (0.01) s.
+```python
+--8<-- "examples/site_response/layered_elastic_soil_column.py:assembly-and-constraints"
+```
 
-    ```python
-    --8<-- "examples/site_response/layered_elastic_soil_column.py:excitation-and-output"
-    ```
+## Apply gravity and shake the base
 
-=== "Analysis stages"
+The gravity stage brings the soil to rest before shaking starts. The input
+record gives acceleration in units of $g$. Multiply by 9.81 to obtain m/s²
+and apply the motion along the global $x$ axis.
 
-    The process establishes gravity, activates the excitation and recorder,
-    resets pseudo-time, and then runs the transient response.
+??? example "View the input sweep"
+    ![Horizontal base acceleration during the frequency sweep](../assets/examples/layered-elastic-soil-column/frequency-sweep.png){ loading=lazy }
 
-    ```python
-    --8<-- "examples/site_response/layered_elastic_soil_column.py:analyses-and-process"
-    ```
+```python
+--8<-- "examples/site_response/layered_elastic_soil_column.py:gravity"
+```
 
-## Results And Post-Processing
+The `column` recorder requests acceleration every 0.002 s. A second
+recorder, `site_response`, requests displacement, velocity and acceleration
+every 0.01 s for visualizing the deformation. Run both in the same
+50 s dynamic analysis.
 
-The post-processing script reads the recorded VTKHDF response and generates
-both results shown here.
+```python
+--8<-- "examples/site_response/layered_elastic_soil_column.py:run"
+```
 
-=== "Post-processing code"
+## Read the surface motion
 
-    Run this file after OpenSees completes the analysis:
+Open `results["column"]` to read the horizontal acceleration at one
+surface node. Uniform excitation gives motion relative to the base.
+Add the base acceleration at each recorded time to recover absolute motion.
 
-    ```powershell
-    python examples/site_response/layered_elastic_soil_column_postprocess.py
-    ```
+```python
+--8<-- "examples/site_response/layered_elastic_soil_column.py:surface"
+```
 
-    The workflow below comes directly from the maintained post-processing
-    file. Femora handles result discovery, history extraction, partitioned
-    fields, and animation frames; the example retains its engineering choices.
+## Identify the resonant frequencies
 
-    ```python
-    --8<-- "examples/site_response/layered_elastic_soil_column_postprocess.py:post-processing-workflow"
-    ```
+=== "Amplification"
 
-    ??? example "Complete post-processing source"
-        ```python
-        --8<-- "examples/site_response/layered_elastic_soil_column_postprocess.py"
-        ```
+    The strongest peak occurs at **3.52 Hz**. At that frequency the surface
+    Fourier amplitude of acceleration is **26.6 times** the base amplitude.
+    The smaller peaks show higher modes of the column.
 
-=== "Transfer function"
-
-    The numerical surface-to-base amplification follows the analytical
-    layered-soil transfer function, including the principal resonance peaks.
-
-    <div class="femora-result-figure" markdown>
-    ![Numerical and analytical transfer-function comparison](../assets/examples/layered-elastic-soil-column/transfer-function-comparison.png)
-    </div>
+    <femora-plot src="../../assets/examples/layered-elastic-soil-column/results.json" name="transfer" size="standard">Amplification peaks near 3.52, 9.06, 15.58 and 20.86 Hz.</femora-plot>
 
 === "Deformed response"
 
-    The animation shows the amplified horizontal deformation during the
-    frequency sweep. Colors identify the three physical soil strata; the first
-    three mesh parts form the single 10 m Dense Ottawa stratum.
+    The animation exaggerates horizontal displacement. Each color marks
+    one physical stratum. The displacement field is available through
+    `results["site_response"].open()`.
 
     <div class="femora-video">
-      <video controls preload="metadata">
+      <video controls preload="none">
         <source src="../../assets/examples/layered-elastic-soil-column/response.mp4" type="video/mp4">
         Your browser does not support embedded MP4 video.
       </video>
     </div>
 
-## Run The Example
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js"></script>
 
-Use **Open in Colab** to run the complete model in a prepared browser runtime.
-The generated setup cell installs Femora, configures OpenSees, and downloads
-only the two required motion files.
+FemoraX records at solver steps, so the actual sample times can differ
+from the requested interval. Interpolate onto a uniform grid before
+taking the Fourier transform. Exclude frequencies where the input amplitude
+is below 0.1% of its maximum to avoid dividing by a nearly zero value.
 
-For a local export:
-
-```powershell
-python examples/site_response/layered_elastic_soil_column.py
+```python
+--8<-- "examples/site_response/layered_elastic_soil_column.py:transfer"
 ```
 
-To execute OpenSees as well:
+See the [analytical and OpenSees comparisons](../verification/layered-elastic-soil-column.md)
+for all four peaks and the effect of the integration scheme.
 
-```powershell
-$env:FEMORA_OPENSEES = "D:\path\to\OpenSees.exe"
-python examples/site_response/layered_elastic_soil_column.py
-```
+??? example "Post-process a saved run"
+    Use `results.manifest` to locate the saved run. Pass that file to the
+    companion script to draw the analytical comparison without rerunning
+    the model. Omit `--plot-only` to also generate the deformation movie.
 
-A local export reports:
+    ```bash
+    python examples/site_response/layered_elastic_soil_column_postprocess.py path/to/results.json --plot-only
+    ```
 
-```text
-Layered elastic soil column
-  Nodes:       104
-  Elements:    25
-  Tcl model:   .../layered_elastic_soil_column.tcl
-```
+??? example "View the original analytical comparison"
+    ![Original numerical and analytical transfer functions](../assets/examples/layered-elastic-soil-column/transfer-function-comparison.png){ loading=lazy }
 
-The default `example_outputs/layered_elastic_soil_column/` directory contains
-the OpenSees Tcl model and, after solver execution, the recorded VTKHDF
-response.
+??? example "Run the same model with OpenSees"
+    Export the model from Python.
 
-??? example "Complete source"
     ```python
-    --8<-- "examples/site_response/layered_elastic_soil_column.py"
+    model.export_to_tcl("column.tcl")
+    ```
+
+    In the same directory, run OpenSees with VTKHDF support.
+
+    ```bash
+    OpenSees column.tcl
+    ```
+
+??? example "View the complete Python script"
+    ```python
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:configuration"
+
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:layered-mesh"
+
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:assembly-and-constraints"
+
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:gravity"
+
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:run"
+
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:surface"
+
+    --8<-- "examples/site_response/layered_elastic_soil_column.py:transfer"
     ```

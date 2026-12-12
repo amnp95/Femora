@@ -5,38 +5,46 @@ icon: material/file-document-outline
 
 # Layered Elastic Soil Column: OpenSees and FemoraX
 
-Femora's [layered elastic soil column](../examples/layered-elastic-soil-column.md)
-(18 m, five layers, 3 % Rayleigh damping between 2.76 and 13.84 Hz) is built
-with purpose stages, a gravity stage and a dynamic stage under the base
-frequency sweep, and run by both solvers twice: with the same procedure, and
-with each solver's own default. The surface-to-base transfer functions are
-compared with the analytical solution of the layered profile.
+The [layered elastic soil column example](../examples/layered-elastic-soil-column.md)
+defines the 1 m × 1 m, 18 m deep column, its five mesh layers and the
+50 s frequency sweep. Both solvers first equilibrate the soil under gravity.
+Rayleigh damping is 3% at 2.76 Hz and 13.84 Hz.
 
-<div class="tutorial-actions" markdown>
-[:material-code-braces: View source](https://github.com/GeotechUW/Femora/blob/main/examples/verification/layered_elastic_soil_column.py){ .tutorial-action .tutorial-action--source target="_blank" rel="noopener" }
-</div>
+The comparison asks two questions. How closely do the solvers agree when
+they use the same integration scheme? How accurately do they reproduce
+the resonant frequencies of the layered deposit?
 
-| | |
-|---|---|
-| **Reference** | Analytical transfer function of the layered profile (`femora.tools.transferFunction`) |
-| **Elements** | `SSPbrick`, a 1 m $\times$ 1 m laminar column, 18 elements |
-| **Process** | `gravity()`, the sweep (`uniform_excitation`), `dynamic(final_time=50.0, ...)` |
-| **Same procedure** | `dynamic(..., scheme="implicit", dt=0.001)`: Newmark (1/2, 1/4) with Newton in both |
-| **Own defaults** | `dynamic(final_time=50.0)`: OpenSees implicit at the record's 0.001 s, FemoraX explicit at 0.9 of its stable step (0.00075 s) |
+## Matched time integration
 
-## Results
+Both solvers use Newton iterations and Newmark average acceleration
+($\gamma=1/2$, $\beta=1/4$) with a 0.001 s step.
+
+```python
+model.analysis.dynamic(final_time=50.0, scheme="implicit", dt=0.001)
+```
 
 ![Transfer functions with the same procedure](../assets/verification/layered-elastic-soil-column-same-procedure.png)
 
-With the same procedure the two solvers' surface accelerations agree within
-$2 \times 10^{-10}$ of the peak, the tolerance of their Newton iterations.
+The largest difference in relative surface acceleration was
+$2 \times 10^{-10}$ of the OpenSees peak. The automated check allows
+$10^{-6}$ of that peak.
+
+## Default time integration
+
+With `model.analysis.dynamic(final_time=50.0)`, OpenSees uses the implicit
+scheme at the record’s 0.001 s interval. FemoraX uses explicit central
+differences at 0.9 of the stable step, about 0.00075 s.
 
 ![Transfer functions with each solver's default](../assets/verification/layered-elastic-soil-column-own-defaults.png)
 
-With their own defaults they differ by $2.2 \times 10^{-2}$ of the peak: the
-explicit central-difference scheme and the implicit average-acceleration scheme
-discretize time differently, and the difference shows mostly in the highest
-mode.
+The maximum difference rose to $2.2 \times 10^{-2}$ of the peak. The
+fourth resonance shows the clearest shift between the two schemes.
+
+## Resonance peaks
+
+Each entry gives the frequency and the surface-to-base amplification.
+The analytical calculation combines the three dense Ottawa mesh layers
+into one stratum and uses a stiff rock base.
 
 | Peak | Analytical | OpenSees | FemoraX, same procedure | FemoraX, explicit |
 |---|---|---|---|---|
@@ -45,30 +53,24 @@ mode.
 | 3 | 15.65 Hz, 5.41 | 15.58 Hz, 5.38 | 15.58 Hz, 5.38 | 15.58 Hz, 5.38 |
 | 4 | 21.00 Hz, 3.20 | 20.72 Hz, 3.13 | 20.72 Hz, 3.13 | 20.86 Hz, 3.15 |
 
-Both solvers follow the analytical transfer function within 1.4 % in frequency
-(the elements' size against the wavelength, and the base's stiffness), and the
-explicit run's fourth peak is closer to it than the implicit runs', which
-average acceleration lengthens.
+All four numerical peak frequencies are within 1.4% of the analytical
+values. At the fourth peak the explicit result is closer to the analytical
+frequency.
 
-## The model and the process
+## Reproduce the comparison
 
-```python
---8<-- "examples/verification/layered_elastic_soil_column.py:model"
+Set `FEMORA_OPENSEES` and `FEMORA_FEMORAX` to the two executables and run
+the comparison from the repository root.
+
+```bash
+python examples/verification/layered_elastic_soil_column.py
 ```
 
-```python
---8<-- "examples/verification/layered_elastic_soil_column.py:process"
-```
+The script interpolates relative surface acceleration onto a common
+0.002 s grid before comparing histories. It adds the base motion for the
+transfer function. Only the matched procedure has a pass/fail tolerance.
 
-The gravity stage brings the column to rest under its weight and sets the time
-to zero. FemoraX balances it by dynamic relaxation; OpenSees runs the default
-procedure documented on `GravityStage`.
-
-## Running both solvers
-
-```python
---8<-- "examples/verification/layered_elastic_soil_column.py:verify"
-```
-
-An explicit run records at its own time steps, so each surface history is
-interpolated onto the same times before the two are compared and transformed.
+??? note "Mesh count in the original report"
+    The original summary lists 18 elements. The five layer subdivisions
+    give 2 + 2 + 5 + 12 + 4 = 25 `SSPbrick` elements in the current script.
+    The published curves and peak values above are unchanged.

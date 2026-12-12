@@ -24,7 +24,7 @@ def publish(source, destination, plot_data):
     with tempfile.TemporaryDirectory() as folder:
         try:
             os.chdir(folder)
-            plots = plot_data(runpy.run_path(str(source)))
+            plots = plot_data(runpy.run_path(str(source), run_name="__main__"))
         finally:
             os.chdir(previous)
     data = json.dumps(plots, allow_nan=False, separators=(",", ":")) + "\n"

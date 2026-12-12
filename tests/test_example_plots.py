@@ -17,6 +17,9 @@ class ExamplePlots(unittest.TestCase):
     def test_steel02(self):
         self.check_results("steel02")
 
+    def test_soil_column(self):
+        self.check_results("soil_column")
+
     def check_results(self, example):
         try:
             _executable()

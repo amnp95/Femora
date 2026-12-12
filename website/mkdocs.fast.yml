@@ -49,5 +49,16 @@ nav:
           - 'Foundation Contact and Separation': examples/embedded-block-contact.md
           - 'Elastic and Plastic Basin': examples/basin.md
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
+      - 'Verification: OpenSees and FemoraX':
+          - Gallery: verification/index.md
+          - 'Layered Elastic Soil Column': verification/layered-elastic-soil-column.md
+          - 'Nonlinear Layered Soil Column': verification/nonlinear-layered-soil-column.md
+          - 'Steel Braced Frame': verification/braced-frame.md
+          - 'RC Fiber Column': verification/rc-fiber-column.md
+          - 'Staged Construction': verification/staged-construction.md
+          - 'Uniform Damping': verification/uniform-damping.md
+          - 'Laterally Loaded Pile': verification/laterally-loaded-pile.md
+          - 'DRM Box': verification/drm-box.md
+          - 'Performance and Scaling': verification/performance-and-scaling.md
   - 'Technical Reference':
       - 'Mesh Data Schema': technical-reference/mesh-data-schema.md
