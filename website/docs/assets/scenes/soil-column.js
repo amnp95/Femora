@@ -55,18 +55,13 @@ export async function createScene(root) {
       return {label:name + ' ' + tag, color:'#' + color.getHexString()};
     });
   }
+  const soilGroups = parts.map(p => ({label:p.soil, color:colors[soils.indexOf(p.soil)]}));
   if (preview) {
-    // Fit the long axis to the gallery card without stretching the elements.
-    const palette = variant === 'elastic' ? tags('MaterialTag', 'Material') : null;
-    materials.forEach((material, i) => {
-      material.color.set(palette ? palette[i].color : colors[soils.indexOf(parts[i].soil)]);
-    });
+    const initialOffset = camera.position.clone().sub(target);
+    materials.forEach((material, i) => material.color.set(soilGroups[i].color));
     function orbit(fraction) {
-      const angle = -.9 + fraction * 1.6;
-      camera.position.set(Math.cos(angle), Math.sin(angle), .22)
-        .multiplyScalar(depth * 1.48).add(target);
+      camera.position.copy(initialOffset).applyAxisAngle(camera.up, fraction * 1.6).add(target);
       camera.lookAt(target);
-      camera.rotateZ(-1.23);
       renderer.render(scene, camera);
     }
     return {width, height, orbit, setTheme({dark}) {
@@ -76,7 +71,7 @@ export async function createScene(root) {
   }
 
   const fields = {
-    Soil: parts.map(p => ({label:p.soil, color:colors[soils.indexOf(p.soil)]})),
+    Soil: soilGroups,
     Material: tags('MaterialTag', 'Material'),
     Region: tags('Region', 'Region'),
     'Mesh part': tags('MeshPartTag_celldata', 'Part')
