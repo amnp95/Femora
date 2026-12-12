@@ -81,6 +81,7 @@ extra_css:
 
 hooks:
   - results_api_hook.py
+  - verification_hook.py
 
 plugins:
   - search
@@ -163,8 +164,7 @@ nav:
           - 'Elastic and Plastic Basin': examples/basin.md
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
       - 'Verification: OpenSees and FemoraX':
-          - Gallery: verification/index.md
-          - 'Layered Elastic Soil Column': verification/layered-elastic-soil-column.md
+          - Overview: verification/index.md
           - 'Nonlinear Layered Soil Column': verification/nonlinear-layered-soil-column.md
           - 'Steel Braced Frame': verification/braced-frame.md
           - 'RC Fiber Column': verification/rc-fiber-column.md

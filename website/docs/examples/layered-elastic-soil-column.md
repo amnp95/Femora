@@ -134,21 +134,6 @@ is below 0.1% of its maximum to avoid dividing by a nearly zero value.
 --8<-- "examples/site_response/layered_elastic_soil_column.py:transfer"
 ```
 
-See the [analytical and OpenSees comparisons](../verification/layered-elastic-soil-column.md)
-for all four peaks and the effect of the integration scheme.
-
-??? example "Post-process a saved run"
-    Use `results.manifest` to locate the saved run. Pass that file to the
-    companion script to draw the analytical comparison without rerunning
-    the model. Omit `--plot-only` to also generate the deformation movie.
-
-    ```bash
-    python examples/site_response/layered_elastic_soil_column_postprocess.py path/to/results.json --plot-only
-    ```
-
-??? example "View the original analytical comparison"
-    ![Original numerical and analytical transfer functions](../assets/examples/layered-elastic-soil-column/transfer-function-comparison.png){ loading=lazy }
-
 ??? example "Run the same model with OpenSees"
     Export the model from Python.
 
@@ -160,6 +145,88 @@ for all four peaks and the effect of the integration scheme.
 
     ```bash
     OpenSees column.tcl
+    ```
+
+<details class="example" id="comparison" markdown="1">
+<summary>Compare FemoraX, OpenSees and the analytical solution</summary>
+
+Both solvers predict the strongest amplification at **3.52 Hz**, close to
+the analytical value of **3.55 Hz**. Their acceleration histories agree
+most closely when they use the same integration scheme and time step.
+
+**Matched time integration**
+
+Both solvers use Newton iterations and Newmark average acceleration
+($\gamma=1/2$, $\beta=1/4$) with a 0.001 s step. The largest difference
+in relative surface acceleration was **$2 \times 10^{-10}$ of the OpenSees
+peak**. The automated check allows $10^{-6}$ of that peak.
+
+```python
+model.analysis.dynamic(final_time=50.0, scheme="implicit", dt=0.001)
+```
+
+<div class="femora-result-figure" markdown>
+[Transfer functions for FemoraX, OpenSees and the analytical solution with matched time integration](../assets/verification/layered-elastic-soil-column-same-procedure.png){ .comparison-figure }
+</div>
+
+**Default time integration**
+
+With `model.analysis.dynamic(final_time=50.0)`, OpenSees uses the implicit
+scheme at the record’s 0.001 s interval. FemoraX uses explicit central
+differences at 0.9 of the stable step, about 0.00075 s. The largest
+difference in relative surface acceleration rose to **2.2% of the peak**
+($2.2 \times 10^{-2}$). The shift is clearest at the fourth resonance.
+
+<div class="femora-result-figure" markdown>
+[Transfer functions for the two solvers using their default integration schemes and the analytical solution](../assets/verification/layered-elastic-soil-column-own-defaults.png){ .comparison-figure }
+</div>
+
+**Resonance peaks**
+
+Each entry gives the frequency and the surface-to-base amplification.
+The analytical model combines the three dense Ottawa mesh layers into
+one stratum and assumes a stiff rock base. All four numerical peak
+frequencies are within 1.4% of the analytical values.
+
+| Peak | Analytical | OpenSees | FemoraX, same procedure | FemoraX, explicit |
+|---|---|---|---|---|
+| 1 | 3.55 Hz, 26.2 | 3.52 Hz, 26.6 | 3.52 Hz, 26.6 | 3.52 Hz, 26.6 |
+| 2 | 9.10 Hz, 12.0 | 9.06 Hz, 12.0 | 9.06 Hz, 12.0 | 9.06 Hz, 11.9 |
+| 3 | 15.65 Hz, 5.41 | 15.58 Hz, 5.38 | 15.58 Hz, 5.38 | 15.58 Hz, 5.38 |
+| 4 | 21.00 Hz, 3.20 | 20.72 Hz, 3.13 | 20.72 Hz, 3.13 | 20.86 Hz, 3.15 |
+
+[View the original numerical and analytical comparison](../assets/examples/layered-elastic-soil-column/transfer-function-comparison.png).
+
+**Reproduce the comparison**
+
+Set `FEMORA_OPENSEES` and `FEMORA_FEMORAX` to the two executables. From
+the repository root, run the following command.
+
+```bash
+python examples/verification/layered_elastic_soil_column.py
+```
+
+The [comparison script](../assets/verification/layered_elastic_soil_column.py.txt)
+interpolates relative surface acceleration onto a common
+0.002 s grid before comparing histories. It adds the base motion for
+the transfer function. Only the matched procedure has a pass/fail tolerance.
+
+??? note "Mesh count in the original report"
+    The original summary lists 18 elements. The five layer subdivisions
+    give 2 + 2 + 5 + 12 + 4 = 25 `SSPbrick` elements in the current script.
+    The published curves and peak values above are unchanged.
+
+</details>
+
+<script defer src="../../javascripts/comparison.js"></script>
+
+??? example "Post-process a saved run"
+    Use `results.manifest` to locate the saved run. Pass that file to the
+    companion script to draw the analytical comparison without rerunning
+    the model. Omit `--plot-only` to also generate the deformation movie.
+
+    ```bash
+    python examples/site_response/layered_elastic_soil_column_postprocess.py path/to/results.json --plot-only
     ```
 
 ??? example "View the complete Python script"
