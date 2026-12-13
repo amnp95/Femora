@@ -57,7 +57,7 @@
       "slug": "laterally-loaded-pile",
       "title": "Laterally Loaded Pile",
       "summary": "Embed a beam-column pile in graded 3D soil and recover its response under lateral head loading.",
-      "preview": "../assets/examples/laterally-loaded-pile/index.html",
+      "preview": "../assets/viewer/viewer.html?scene=../scenes/laterally-loaded-pile.js&preview=1",
       "previewTitle": "Laterally loaded pile interface preview",
       "categories": ["Soil-Structure Interaction", "Interfaces"],
       "tags": ["Static", "Embedded pile", "Beam forces"],

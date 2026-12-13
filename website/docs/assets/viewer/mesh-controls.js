@@ -24,23 +24,36 @@ function orientation(canvas, camera) {
   }
 }
 
-// Each field supplies one category and color per mesh part, in rendering order.
-export function meshControls(camera, fields, apply) {
+// Shared visibility switches and fixed-size orientation indicator.
+export function meshPanel(camera, content) {
   const panel = document.createElement('aside');
   panel.className = 'mesh-controls';
-  panel.innerHTML = `
-    <label class="field">Color by <select></select></label>
-    <div class="legend" role="group" aria-label="Highlight group"></div>
+  panel.innerHTML = content + `
     <div class="toggles">
       <label><input type="checkbox" checked id="mesh"> Mesh</label>
       <label><input type="checkbox" checked id="axes"> Axes</label>
     </div>
     <canvas width="200" height="200" aria-label="Model orientation"></canvas>`;
-  const select = panel.querySelector('select');
-  const legend = panel.querySelector('.legend');
   const mesh = panel.querySelector('#mesh');
   const axes = panel.querySelector('#axes');
   const compass = panel.querySelector('canvas');
+  function drawAxes() {
+    compass.hidden = !axes.checked;
+    if (axes.checked) orientation(compass, camera);
+  }
+  axes.onchange = drawAxes;
+  document.body.classList.add('mesh-view');
+  document.body.append(panel);
+  return {panel, mesh, drawAxes};
+}
+
+// Each field supplies one category and color per mesh part, in rendering order.
+export function meshControls(camera, fields, apply) {
+  const {panel, mesh, drawAxes} = meshPanel(camera, `
+    <label class="field">Color by <select></select></label>
+    <div class="legend" role="group" aria-label="Highlight group"></div>`);
+  const select = panel.querySelector('select');
+  const legend = panel.querySelector('.legend');
   for (const name of Object.keys(fields)) select.add(new Option(name, name));
   const entries = () => fields[select.value];
   let pinned = null;
@@ -73,13 +86,6 @@ export function meshControls(camera, fields, apply) {
   }
   select.onchange = rebuild;
   mesh.onchange = () => highlight(pinned);
-  function drawAxes() {
-    compass.hidden = !axes.checked;
-    if (axes.checked) orientation(compass, camera);
-  }
-  axes.onchange = drawAxes;
-  document.body.classList.add('mesh-view');
-  document.body.append(panel);
   return {rebuild, drawAxes, inspect(index) {
     const label = entries()[index]?.label ?? pinned;
     if (label !== current) highlight(label);

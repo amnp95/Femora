@@ -266,6 +266,7 @@ def _render_notebook(source: Path) -> str:
         "examples/tutorials/steel02.py",
         "examples/site_response/layered_elastic_soil_column.py",
         "examples/site_response/nonlinear_layered_soil_column.py",
+        "examples/soil_structure_interaction/laterally_loaded_pile.py",
     }:
         for cell in notebook.cells:
             if cell.cell_type == "code":

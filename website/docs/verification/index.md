@@ -18,7 +18,7 @@ of the reference peak unless the row specifies another reference.
 | [RC fiber column](rc-fiber-column.md) | Top displacement against OpenSees, matched procedure | $6.5 \times 10^{-11}$ |
 | [Staged construction](staged-construction.md) | Settlement over four lifts against the closed form | $3.8 \times 10^{-11}$ |
 | [Uniform damping](uniform-damping.md) | 10 Hz oscillator history using the OpenSees filter fit | $3.7 \times 10^{-11}$ |
-| [Laterally loaded pile](laterally-loaded-pile.md) | Head displacement with OpenSees penalty $10^{12}$ against the FemoraX exact tie | 0.015 |
+| [Laterally loaded pile](../examples/laterally-loaded-pile.md#comparison) | Head displacement with OpenSees penalty $10^{12}$ against the FemoraX exact tie | 0.015 |
 | [DRM box](drm-box.md) | Surface acceleration against OpenSees, normalized by the free-field peak | $2.8 \times 10^{-10}$ |
 
 The choice of time integration matters. For the elastic column, the

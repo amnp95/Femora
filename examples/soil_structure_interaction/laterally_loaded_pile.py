@@ -5,70 +5,45 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-# femora-postprocess: examples/soil_structure_interaction/laterally_loaded_pile_postprocess.py
-
 # %% [markdown]
-# # Laterally Loaded Pile
-#
-# Embed a displacement-based pile in a graded elastic soil domain, apply a
-# horizontal head load, and recover the pile force and moment distributions.
+# # Laterally loaded pile
+# Apply a horizontal load to the pile head and find the largest bending moment.
 
 # %%
-"""Build and optionally run the laterally loaded pile example."""
-
-from __future__ import annotations
-
-import math
-import os
-from pathlib import Path
-
-from femora import Model, runtime
-
-
 # --8<-- [start:configuration]
-OUTPUT_DIR = Path("example_outputs") / "laterally_loaded_pile"
-RESULTS_DIR = OUTPUT_DIR / "results"
-OPENSEES = os.environ.get("FEMORA_OPENSEES")
-PLOT_MODEL = False
+import math
 
+import femora as fm
+import numpy as np
+import pyvista as pv
+
+# Use N, m, kg and s. Each soil quadrant has the same number of cells.
 SOIL_BOUNDS = (-8.0, 8.0, -8.0, 8.0, -10.0, 0.0)
-SOIL_DIVISIONS = (8, 8, 10)
+SOIL_DIVISIONS = (8, 8, 25)
 SOIL_GRADING_RATIO = 0.8
 
 PILE_BOTTOM = (0.0, 0.0, -10.0)
 PILE_HEAD = (0.0, 0.0, 1.0)
 PILE_DIAMETER = 1.0
 PILE_ELEMENTS = 20
+PILE_DENSITY = 2500.0
 HEAD_LOAD = 1.0e6
+RAMP_TIME = 1.0
+FINAL_TIME = 3.0
 # --8<-- [end:configuration]
 
-
 # %% [markdown]
-# ## Build the graded soil domain
-#
-# Four independently graded mesh parts place smaller cells near the pile while
-# preserving a wider far-field boundary. All values use a consistent N-m-s
-# unit system.
+# ## Grade the soil mesh toward the pile
 
 # %%
 # --8<-- [start:soil-domain]
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-model = Model(
-    model_name="laterally_loaded_pile",
-    model_path=str(OUTPUT_DIR.resolve()),
+model = fm.Model(model_name="laterally_loaded_pile")
+damping = model.damping.rayleigh(alphaM=40.0)
+region = model.region.element(user_name="damped", damping=damping)
+soil = model.material.nd.elastic_isotropic(
+    user_name="elastic_soil", E=2.0e8, nu=0.4, rho=2100.0,
 )
-model.set_results_folder(RESULTS_DIR.resolve().as_posix())
-
-soil_material = model.material.nd.elastic_isotropic(
-    user_name="elastic_soil",
-    E=2.0e8,
-    nu=0.4,
-    rho=2100.0,
-)
-soil_element = model.element.brick.std(
-    ndof=3,
-    material=soil_material,
-)
+brick = model.element.brick.std(ndof=3, material=soil, lumped=True)
 
 x_min, x_max, y_min, y_max, z_min, z_max = SOIL_BOUNDS
 nx, ny, nz = SOIL_DIVISIONS
@@ -81,33 +56,17 @@ soil_blocks = [
 ]
 
 soil_part_names = []
-for name, block_x_min, block_x_max, block_y_min, block_y_max, x_ratio, y_ratio in soil_blocks:
+for name, x0, x1, y0, y1, rx, ry in soil_blocks:
     model.meshpart.volume.geometric_rectangular_grid(
-        user_name=name,
-        element=soil_element,
-        x_min=block_x_min,
-        x_max=block_x_max,
-        y_min=block_y_min,
-        y_max=block_y_max,
-        z_min=z_min,
-        z_max=z_max,
-        nx=nx,
-        ny=ny,
-        nz=nz,
-        x_ratio=x_ratio,
-        y_ratio=y_ratio,
-        z_ratio=r,
+        user_name=name, element=brick, region=region,
+        x_min=x0, x_max=x1, y_min=y0, y_max=y1, z_min=z_min, z_max=z_max,
+        nx=nx, ny=ny, nz=nz, x_ratio=rx, y_ratio=ry, z_ratio=1.0,
     )
     soil_part_names.append(name)
 # --8<-- [end:soil-domain]
 
-
 # %% [markdown]
-# ## Define the pile
-#
-# The pile is a circular elastic beam-column with six degrees of freedom per
-# node. Its line mesh crosses the ground surface and continues one meter above
-# it so the loaded head remains visible and accessible.
+# ## Build the circular pile from tip to head
 
 # %%
 # --8<-- [start:pile]
@@ -139,10 +98,12 @@ pile_element = model.element.beam.disp(
     section=pile_section,
     transformation=pile_transformation,
     numIntgrPts=5,
+    massDens=PILE_DENSITY * pile_area,
 )
 model.meshpart.line.single_line(
     user_name="pile",
     element=pile_element,
+    region=region,
     x0=PILE_BOTTOM[0],
     y0=PILE_BOTTOM[1],
     z0=PILE_BOTTOM[2],
@@ -169,8 +130,7 @@ pile_soil_interface = model.interface.beam_solid_interface(
     radius=pile_radius,
     n_peri=8,
     n_long=4,
-    penalty_param=1.0e12,
-    g_penalty=True,
+    selection_margin=1.0,  # Include all soil cells intersected by the pile surface.
 )
 
 model.assembler.create_section(
@@ -198,95 +158,148 @@ model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1.0e-6)
 # ## Apply the head load and record response
 
 # %%
-# --8<-- [start:loading-and-output]
+# --8<-- [start:loading]
 pile_head_nodes = model.mask.nodes.near_point(point=PILE_HEAD, radius=1.0e-4)
 if len(pile_head_nodes) != 1:
     raise RuntimeError(f"Expected one pile-head node, found {len(pile_head_nodes)}")
 
-load_series = model.time_series.linear(factor=1.0)
+load_series = model.time_series.linear(factor=1.0 / RAMP_TIME)
 lateral_pattern = model.pattern.plain(time_series=load_series)
 lateral_pattern.add_load.node(
     node_mask=pile_head_nodes,
     values=[HEAD_LOAD, 0.0, 0.0, 0.0, 0.0, 0.0],
 )
-
-domain_recorder = model.recorder.vtkhdf(
-    file_base_name="pile_response.vtkhdf",
-    resp_types=["disp"],
-)
-pile_force_recorder = model.recorder.beam_force(
-    meshparts=["pile"],
-    force_type="globalForce",
-    file_prefix="pile_force",
-    include_time=True,
-    output_format="xml",
-)
-# --8<-- [end:loading-and-output]
-
+# --8<-- [end:loading]
 
 # %% [markdown]
-# ## Define the static analysis and process
+# ## Record displacement and member forces
 
 # %%
-# --8<-- [start:analysis-and-process]
-static_analysis = model.analysis.static(
-    name="lateral_head_load",
-    constraint_handler=model.analysis.constraint.penalty(
-        alpha_s=1.0e15,
-        alpha_m=1.0e15,
-    ),
-    numberer=model.analysis.numberer.rcm(),
-    system=model.analysis.system.bandgeneral(),
-    algorithm=model.analysis.algorithm.modifiednewton(factor_once=True),
-    test=model.analysis.test.normdispincr(
-        tol=1.0e-3,
-        max_iter=5,
-        print_flag=2,
-    ),
-    integrator=model.analysis.integrator.loadcontrol(incr=0.01),
-    num_steps=100,
+# --8<-- [start:record]
+recorder = model.recorder.vtkhdf(
+    name="pile", file_base_name="pile.vtkhdf", resp_types=["disp", "force3D"], delta_t=0.025,
 )
-
-model.process.add_step(lateral_pattern, "Apply the lateral pile-head load")
-model.process.add_step(domain_recorder, "Record the soil and pile displacement")
-model.process.add_step(pile_force_recorder, "Record pile forces and moments")
-model.process.add_step(static_analysis, "Run the static loading analysis")
-# --8<-- [end:analysis-and-process]
-
+# --8<-- [end:record]
 
 # %% [markdown]
-# ## Export and optionally execute
+# ## Ramp the load, hold it and let the motion settle
 
 # %%
-# --8<-- [start:export-and-run]
-tcl_file = OUTPUT_DIR / "laterally_loaded_pile.tcl"
-model.export_to_tcl(
-    filename=str(tcl_file.resolve()),
-    progress_callback=lambda *_: None,
-)
+if __name__ == "__main__":
+    # --8<-- [start:analysis]
+    ramp = model.analysis.dynamic(final_time=RAMP_TIME, scheme="explicit")
+    hold = model.actions.load_const()
+    settle = model.analysis.dynamic(final_time=FINAL_TIME, scheme="explicit")
+    # --8<-- [end:analysis]
 
-print("\nLaterally loaded pile")
-print(f"  Nodes:       {model.assembled_mesh.n_points}")
-print(f"  Elements:    {model.assembled_mesh.n_cells}")
-print(f"  Soil parts:  {len(soil_part_names)} graded blocks")
-print(f"  Pile:        {PILE_ELEMENTS} beam elements")
-print(f"  Tcl model:   {tcl_file.resolve()}")
+    # --8<-- [start:steps]
+    model.process.add_step(lateral_pattern, "Apply the horizontal head load")
+    model.process.add_step(recorder, "Record displacements and member forces")
+    # --8<-- [end:steps]
+    # --8<-- [start:run]
+    model.process.add_step(ramp, "Increase the load to 1 MN")
+    model.process.add_step(hold, "Hold the load")
+    model.process.add_step(settle, "Let the motion settle")
 
-if OPENSEES is None:
-    print("  Solver:      not run (set FEMORA_OPENSEES to run OpenSees)")
-else:
-    runtime.run(
-        tcl_file,
-        executable=OPENSEES,
-        cwd=OUTPUT_DIR.resolve(),
-    )
-    print("  Solver:      completed")
-# --8<-- [end:export-and-run]
-
+    results = model.run()
+    # --8<-- [end:run]
 
 # %% [markdown]
-# ## Optional visualization
+# ## Read the final pile profiles
 
 # %%
-if PLOT_MODEL:
-    pile_soil_interface.plot(show_mesh=True, show_envelope=True)
+if __name__ == "__main__":
+    # --8<-- [start:displacement]
+    with results["pile"].open() as response:
+        mesh = response.mesh()
+        beams = np.flatnonzero(mesh.celltypes == pv.CellType.LINE)
+        ends = np.array([mesh.get_cell(int(i)).point_ids for i in beams])
+        nodes = np.unique(ends)
+        nodes = nodes[np.argsort(mesh.points[nodes, 2])]
+        elevation = mesh.points[nodes, 2]
+        ux = response.readers[0].point_frame("displacement", -1, component="x")
+        displacement_mm = 1000 * ux[nodes]
+    # --8<-- [end:displacement]
+
+    # --8<-- [start:moment]
+    # The pile runs upward, so the first end of each beam is its lower end.
+    with results["pile"].open() as response:
+        shear_x = response.readers[0].cell_frame("force3D", -1, component=0)
+        moment_y = response.readers[0].cell_frame("force3D", -1, component=4)
+    lower_end = mesh.points[ends[:, 0], 2]
+    order = np.argsort(lower_end)
+    beam_elevation = lower_end[order]
+    shear_kN = shear_x[beams[order]] / 1000
+    moment_kNm = np.abs(moment_y[beams[order]]) / 1000
+    # --8<-- [end:moment]
+
+    # --8<-- [start:plot]
+    import matplotlib.pyplot as plt
+
+    fig, (left, middle, right) = plt.subplots(1, 3, figsize=(11, 5), sharey=True, layout="constrained")
+    left.plot(displacement_mm, elevation, "o-", markersize=4)
+    left.set(xlabel="Lateral displacement (mm)", ylabel="Elevation (m)")
+    middle.plot(shear_kN, beam_elevation, "o-", markersize=4)
+    middle.set_xlabel("Shear force (kN)")
+    right.plot(moment_kNm, beam_elevation, "o-", markersize=4)
+    right.set_xlabel("Bending moment magnitude (kN m)")
+    for axis in (left, middle, right):
+        axis.axhline(0, color="gray", linestyle="--", linewidth=0.8)
+        axis.grid(alpha=0.25)
+    plt.show()
+    # --8<-- [end:plot]
+
+# %% [markdown]
+# ## Create a movie (optional)
+# Set make_movie to True to save the animation in the run folder.
+
+# %%
+if __name__ == "__main__":
+    # --8<-- [start:movie]
+    make_movie = False
+    if make_movie:
+        scale = 120
+        soil_opacity = 1.0
+        movie = results.output_dir / "pile-motion.mp4"
+
+        with results["pile"].open() as response:
+            # Expose the pile by showing only the back half of the soil.
+            grid = response.mesh()
+            centers = grid.cell_centers().points
+            bricks = grid.celltypes == pv.CellType.HEXAHEDRON
+            soil = grid.extract_cells(bricks & (centers[:, 1] > 0))
+            soil_nodes = soil.point_data["vtkOriginalPointIds"]
+            axis = pv.lines_from_points(grid.points[nodes])
+
+            view = pv.Plotter(off_screen=True, window_size=(960, 640))
+            view.set_background("#faf8f6")
+            # Keep the same scale throughout loading to reveal small soil movements.
+            soil["motion"] = np.zeros(soil.n_points)
+            view.add_mesh(
+                soil, scalars="motion", cmap="turbo", n_colors=12,
+                clim=(0, 0.6), above_color="#64001b", opacity=soil_opacity,
+                lighting=False, show_edges=True, edge_opacity=0.15,
+                scalar_bar_args=dict(title="Soil displacement (mm)", n_labels=7,
+                                     fmt="%.1f", color="#183948", above_label=">0.6"),
+            )
+            view.camera_position = [(11, -34, 7), (0, 2, -4.5), (0, 0, 1)]
+            view.open_movie(str(movie), framerate=20, quality=8)
+            try:
+                for step, time in enumerate(response.times):
+                    u = response.readers[0].point_frame("displacement", step)
+                    moved = grid.points + scale * u[:, :3]
+                    soil.points = moved[soil_nodes]
+                    soil["motion"][:] = 1000 * np.linalg.norm(u[soil_nodes, :3], axis=1)
+                    axis.points = moved[nodes]
+                    view.add_mesh(axis.tube(radius=pile_radius), name="pile",
+                                  color="#174768", reset_camera=False)
+                    view.add_text(
+                        f"{time:.2f} s     Head displacement {1000 * u[nodes[-1], 0]:.2f} mm"
+                        f"     Deformation {scale}x",
+                        name="status", font_size=11, color="#183948",
+                    )
+                    view.write_frame()
+            finally:
+                view.close()
+        print(movie)
+    # --8<-- [end:movie]

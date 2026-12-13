@@ -112,3 +112,25 @@ Run `python scripts/nonlinear_soil_column_plots.py` to refresh the nonlinear
 response plots with Femora. Add `--check` to compare a new run with the
 published data. The loop follows the recorder order so unloading paths are
 preserved. The TACC comparisons are separate from these generated plots.
+
+### Laterally loaded pile
+
+Run `python scripts/pile_plots.py` from the repository root to update
+the three profiles. Add `--check` to verify the saved data. The generator
+keeps all 21 nodal displacements and the signed shear and moment magnitude
+at the lower end of each of the 20 beams.
+
+Set `make_movie = True` in the last section of the example to render the
+movie with PyVista and `imageio-ffmpeg`. Copy `pile-motion.mp4` from the
+run folder to `website/docs/assets/examples/laterally-loaded-pile/`.
+
+Run `python website/scripts/generate_laterally_loaded_pile_example_assets.py`
+to refresh the mesh separately, or add `--check` to verify it. The generator
+assembles the example without running an analysis. It saves the exterior
+faces of the full soil mesh and of the selected interface cells, together
+with the pile nodes and radius. The page and gallery read the same mesh.
+
+To refresh the paired profiles, set `FEMORA_OPENSEES` to the OpenSees executable and run `python scripts/pile_comparison.py`. The command
+runs the gallery model at four interface penalties in a temporary directory and writes
+`comparison.json` after the four OpenSees runs and the Femora run pass
+the comparison check. Rebuild the docs to display the overlays.

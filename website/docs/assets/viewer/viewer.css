@@ -67,3 +67,18 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #287f91;outline-offs
   .mesh-controls select {padding:5px 18px 5px 6px}
   .mesh-controls .field::after {right:8px}
 }
+
+.pile-view #viewport {right:35%}
+.pile-view .mesh-controls {left:66%; width:min(210px,31%)}
+.pile-view .mesh-controls select {width:74%}
+.pile-view .opacity {display:grid; gap:6px}
+.pile-view input[type=range] {width:100%; cursor:pointer}
+.pile-view .interface {display:flex; align-items:center; gap:8px; cursor:pointer}
+.pile-view .interface input {accent-color:#b35219}
+.pile-view .mesh-controls canvas {left:calc(-66vw + 8px)}
+@media(max-width:540px) {
+  .pile-view #viewport {right:43%}
+  .pile-view .mesh-controls {left:58%; width:40%}
+  .pile-view .mesh-controls .toggles {gap:8px; flex-wrap:wrap}
+  .pile-view .mesh-controls .toggles label {gap:4px}
+}

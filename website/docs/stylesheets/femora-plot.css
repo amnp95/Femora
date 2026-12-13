@@ -75,3 +75,19 @@ femora-plot[preview] svg { height: 100%; }
 @media print {
     femora-plot output { display: none; }
 }
+
+.profile-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+    gap: 1rem;
+}
+.profile-pair femora-plot { min-width: 0; }
+.profile-pair femora-plot[height] polyline { stroke-width: 2; }
+
+.profile-pair.pile-profiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .5rem;
+}
+@media (max-width: 850px) {
+    .profile-pair.pile-profiles { grid-template-columns: 1fr; }
+}
