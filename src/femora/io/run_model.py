@@ -76,6 +76,20 @@ def _prepare(model, model_file: Path):
                 "path": path.relative_to(root).as_posix(),
                 "responses": attrs.get("responses", attrs.get("response", "")).split(),
             }
+        # Write only the structural index. No response files are opened here.
+        for recorder, name in names.items():
+            building = getattr(recorder, "_building", None)
+            if building is None:
+                continue
+            from femora.results.building import write_building_metadata
+            index = root / f"building-{recorder.tag}.structure.h5"
+            if index in paths:
+                raise ValueError(f"Recorder path conflicts with building metadata: {index}")
+            metadata = building._results_metadata(
+                model, recording=recorder._building_spec, units=recorder._building_units,
+            )
+            write_building_metadata(index, metadata)
+            outputs[name]["building"] = dict(name=building.name_prefix, metadata=index.name)
     return outputs, names
 
 

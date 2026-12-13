@@ -163,15 +163,32 @@ the meaning of a point selection.
 
 ## Use Specialized Building Postprocessing
 
-When your questions concern stories or physical members rather than individual
-mesh points and cells, use ``BuildingResults``. For example, it can calculate
-interstory drift and export response tables without manually grouping nodes
-and elements.
+For a recorder created by ``SteelConcentricallyBracedFrame3D.get_recorders()``,
+``model.run()`` saves a structural index with the run. Opening the recorder
+returns ``BuildingResults``. Use ``open(raw=True)`` for the underlying mesh and
+field data. Opening a single partition also returns raw data.
 
-Export structural metadata explicitly when building the model with
-``building.export_metadata(model, "building.structure.h5", ...)``. That file
-identifies members and floors; geometry alone does not reliably identify a
-beam or brace. Then, after the analysis:
+```python
+results = model.run()
+with results[recorder].open() as response:
+    drift = response.interstory_drift("x")
+```
+
+When exactly one recorder belongs to the building, you can also use
+``with building.get_results(results) as response:``. In a new session,
+load the saved run and select the recorder by name.
+
+```python
+from femora.results import load
+
+saved = load("path/to/run")
+with saved["response"].open() as response:
+    shear = response.base_shear("x")
+```
+
+For a separate OpenSees analysis, export the member and floor definitions
+with ``building.export_metadata(model, "building.structure.h5")``. Open
+the output with its matching structural index.
 
 ```python
 from femora.results import BuildingResults

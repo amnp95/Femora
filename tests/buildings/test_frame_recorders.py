@@ -88,3 +88,32 @@ def test_uniform_damping_stays_on_elements(assembled, tmp_path):
         assert "nodes" not in data["damping/uniform/000000"]
     model.export_to_tcl(str(tmp_path / "frame.tcl"))
     assert "-nodeOnly" not in (tmp_path / "frame.tcl").read_text()
+
+
+def test_multiple_building_recorders_keep_their_own_metadata(assembled, tmp_path):
+    from femora import results
+    from femora.io.run_model import _executable
+    from femora.runtime import RuntimeSetupError
+
+    try:
+        _executable()
+    except RuntimeSetupError:
+        pytest.skip("FemoraX executable unavailable")
+    model, frame = assembled
+    frame.apply_fixed_base(model)
+    frame.create_rigid_diaphragms(model, verbose=False)
+    first = frame.get_recorders(model, file_name="first.vtkhdf", acceleration_basis="relative")
+    second = frame.get_recorders(model, file_name="second.vtkhdf", abscissa="load_factor")
+    model.process.add_step(frame.create_gravity_pattern(model, g=9.81))
+    model.process.add_step(first)
+    model.process.add_step(second)
+    model.process.add_step(model.analysis.static(steps=2))
+    run = model.run(output_dir=tmp_path)
+    with pytest.raises(ValueError, match="2 recorders"):
+        frame.get_results(run)
+    with run[first].open() as response:
+        assert response.metadata["acceleration_basis"] == "relative"
+        assert response.metadata["recorder"]["file_name"] == "first.vtkhdf"
+    with results.load(run.output_dir)["second"].open() as response:
+        assert response.metadata["abscissa"] == "load_factor"
+        assert response.metadata["recorder"]["file_name"] == "second.vtkhdf"

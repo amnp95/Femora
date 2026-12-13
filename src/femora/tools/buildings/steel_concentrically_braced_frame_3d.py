@@ -7,9 +7,8 @@
 
 from __future__ import annotations
 
-import contextlib
 import copy
-import io
+import json
 import math
 import os
 import subprocess
@@ -33,6 +32,33 @@ from femora.core.pattern_base import Pattern
 from femora.core.time_series_base import TimeSeries
 from femora.tools.sections import aisc
 from femora.tools.buildings.building import Building
+
+
+class ModalResults(dict):
+    """Modal arrays in mesh order, with the mesh retained for plotting."""
+
+    def __init__(self, mesh, data):
+        super().__init__(data, node_coordinates=np.asarray(mesh.points).copy(),
+                         node_ndf=np.asarray(mesh.point_data["ndf"]).copy())
+        self._mesh = mesh
+
+    @property
+    def frequencies(self) -> np.ndarray:
+        """Natural frequencies in cycles per time unit."""
+        return self["frequencies"]
+
+    @property
+    def periods(self) -> np.ndarray:
+        """Natural periods in model time units."""
+        return self["periods"]
+
+    def plot(self, *, scale: Optional[float] = None) -> None:
+        """Display the mode shapes.
+
+        Args:
+            scale: Deformation multiplier. Omit for automatic scaling.
+        """
+        Building._plot_modal_shapes(self._mesh, self, scale=scale)
 
 
 class SteelConcentricallyBracedFrame3D(Building):
@@ -1041,81 +1067,98 @@ class SteelConcentricallyBracedFrame3D(Building):
         plot: bool = False,
         plot_scale: Optional[float] = None,
         G: Optional[float] = None,
-    ) -> Dict[str, np.ndarray]:
-        """Return modal frequencies, periods, and eigenvectors.
+        backend: str = "femorax",
+    ) -> ModalResults:
+        """Calculate undamped modes at the undeformed state.
 
-        This method builds a copy of the braced frame in a separate temporary
-        ``Model`` instance, applies fixed-base and rigid-diaphragm constraints,
-        runs OpenSees from a temporary Tcl script, and parses modal data from
-        OpenSees output.
+        Call after assembly, supports and diaphragms. The calculation includes
+        the entire assembled model and skips its process. For a separate
+        fixed-base reference frame, supply G and the material properties.
+        FemoraX uses a dense solve limited to 2,000 independent equations.
 
         Args:
-            num_modes: Number of eigen modes to request from OpenSees.
-            material: Material definition for the isolated modal model. Use
-                ``None`` to create a default uniaxial Elastic steel material.
-                Pass a dictionary with ``type="Elastic"`` or ``type="Steel01"``
-                and the corresponding material parameters. Pass a
-                callable when the material must be created manually inside the
-                temporary modal model.
-            material_density: Density used by ``build()`` to compute member
-                self-mass. This is separate from the material object because
-                member mass is a building-generation calculation, while
-                ``rho`` on the material is an OpenSees material parameter. If
-                omitted, Femora uses ``material["rho"]`` for dict materials,
-                attempts to infer density from callable-created materials, and
-                otherwise falls back to the default A992 density.
-            opensees_exe: Optional OpenSees executable path. If omitted, the
-                ``FEMORA_OPENSEES`` environment variable is used.
-            print_results: If ``True``, print a formatted table of modal
-                frequencies and periods.
-            plot: If ``True``, show PyVista mode-shape plots for the requested
-                modes using the isolated building mesh.
-            plot_scale: Optional deformation scale for plotting. If omitted,
-                a scale is estimated from the mesh size and eigenvector
-                magnitudes.
-            G: Shear modulus for modal builds using a uniaxial material. Supply
-                a material dictionary such as ``{"type": "Elastic", "E": 200e6}``
-                or a factory creating any compatible uniaxial law in the modal
-                model. Density remains a separate input. No tangent accessor
-                is required. G selects the same fiber workflow as build().
+            num_modes: Number of lowest finite modes.
+            material: Uniaxial definition or factory for a separate frame.
+            material_density: Member density for a separate frame.
+            opensees_exe: Explicit executable for an OpenSees comparison.
+            print_results: Print the modal frequency and period table.
+            plot: Display the mode shapes.
+            plot_scale: Optional deformation scale.
+            G: Shear modulus for a separate fixed-base frame.
+            backend: Use "femorax" or "opensees".
 
         Returns:
-            Dictionary with ``frequencies``, ``periods``, ``node_tags``,
-            ``node_coordinates``, ``node_ndf``, and ``eigenvectors``. Coordinates follow the
-            returned node-tag order. The eigenvector array has shape
-            ``(num_modes, num_nodes, ndof)``.
-            ``node_ndf`` retains the mesh's DOF markers, including auxiliary
-            COM markers, to distinguish coincident structural and mass nodes.
+            ModalResults: Frequencies in cycles per time unit, periods, node
+            tags, coordinates, DOF counts and eigenvectors in mesh order.
+            Eigenvector scale and sign are arbitrary.
 
-        !!! note "Material ownership"
-
-            ``get_modes()`` builds a separate temporary ``Model()`` so modal
-            analysis cannot accidentally mutate the user's active model. For
-            that reason, do not pass a ``Material`` object from another model.
-            Use a material dictionary or a callable factory so the material is
-            created inside the temporary modal model with the correct managers
-            and tags.
-
-            Returned modes
-            describe the tangent state reached by this method's gravity setup,
-            not an assumed amplitude-independent mode of a yielding structure.
-
-        Examples:
-            Use the same fiber workflow for elastic modes:
-
+        Example:
             ```python
-            result = frame.get_modes(
-                num_modes=6,
-                material={"type": "Elastic", "E": 200e6},
-                G=76.923e6,
-                material_density=7.85,
-                opensees_exe=opensees_path,
-                plot=True,
-            )
+            modes = building.get_modes(num_modes=6)
+            print(modes.frequencies[0])
+            modes.plot()
             ```
         """
-        if num_modes < 1:
+        from femora.core.process_manager import ProcessManager
+        from femora.io.run_model import _executable
+
+        if isinstance(num_modes, bool) or not isinstance(num_modes, (int, np.integer)) or num_modes < 1:
             raise ValueError("num_modes must be a positive integer")
+        if backend not in ("femorax", "opensees"):
+            raise ValueError("backend must be 'femorax' or 'opensees'")
+        if material is not None or material_density is not None or G is not None:
+            source = self._modal_reference(material, material_density, G)
+        else:
+            model_ref = getattr(self, "_results_model", None)
+            source = model_ref() if model_ref is not None else None
+            if source is None or source.get_max_node_tag() < 0:
+                raise ValueError("Build and assemble the frame first, or supply G for a reference frame")
+
+        # Share the assembled geometry but never schedule steps on the caller.
+        model = copy.copy(source)
+        model.process = ProcessManager(mesh_maker=model)
+        start_node = model.get_start_node_tag()
+        end_node = model.get_max_node_tag()
+        mesh = model.assembler.get_mesh()
+        with tempfile.TemporaryDirectory(prefix="femora_modes_") as directory:
+            folder = Path(directory)
+            if backend == "opensees" or opensees_exe:
+                executable = opensees_exe or os.environ.get("FEMORA_OPENSEES")
+                if not executable:
+                    raise RuntimeError("Set FEMORA_OPENSEES for the OpenSees comparison")
+                data = self._opensees_modes(model, folder, executable, num_modes, start_node, end_node)
+            else:
+                path = folder / "frame.femorax.h5"
+                model.export(str(path))
+                run = subprocess.run(
+                    [str(_executable()), "modes", str(path), str(num_modes)],
+                    cwd=folder, capture_output=True, text=True,
+                )
+                if run.returncode:
+                    raise RuntimeError(f"FemoraX modal analysis failed: {run.stderr.strip() or run.stdout.strip()}")
+                raw = json.loads(run.stdout)
+                tags = np.asarray(raw["node_tags"], dtype=np.int64)
+                order = np.argsort(tags)
+                frequencies = np.asarray(raw["frequencies"], dtype=float)
+                vectors = np.asarray(raw["eigenvectors"], dtype=float)
+                if not np.array_equal(tags[order], np.arange(start_node, end_node + 1)):
+                    raise RuntimeError("FemoraX returned unexpected modal node tags")
+                if vectors.shape != (num_modes, len(tags), 6) or frequencies.shape != (num_modes,):
+                    raise RuntimeError("Unexpected FemoraX modal result dimensions")
+                data = dict(
+                    frequencies=frequencies, periods=1 / frequencies,
+                    node_tags=tags[order], eigenvectors=vectors[:, order, :],
+                )
+
+        result = ModalResults(mesh, data)
+        if print_results:
+            self._print_modal_table(result.frequencies, result.periods,
+                                    title="Steel Concentrically Braced Frame 3D Modal Results")
+        if plot:
+            result.plot(scale=plot_scale)
+        return result
+
+    def _modal_reference(self, material, material_density, G):
         if G is None or not math.isfinite(float(G)) or float(G) <= 0:
             raise ValueError("get_modes requires finite positive G")
         if isinstance(material, dict) and str(material.get("type", "")).lower() not in {"elastic", "steel01"}:
@@ -1123,12 +1166,6 @@ class SteelConcentricallyBracedFrame3D(Building):
         for options in self.member_options.values():
             if options.get("material") is not None and not callable(options["material"]):
                 raise ValueError("get_modes member material overrides must be factories")
-
-        executable = opensees_exe or os.environ.get("FEMORA_OPENSEES")
-        if not executable:
-            raise RuntimeError(
-                "OpenSees executable was not provided. Pass opensees_exe or set FEMORA_OPENSEES."
-            )
 
         import femora as fm
 
@@ -1153,7 +1190,6 @@ class SteelConcentricallyBracedFrame3D(Building):
             n_ele_beam=self.n_ele_beam,
             length_unit_system=self.length_unit_system,
             origin=copy.deepcopy(self.origin),
-            opensees_exe=executable,
             flange_fibers=self.flange_fibers,
             web_fibers=self.web_fibers,
             element_max_iterations=self.element_max_iterations,
@@ -1165,80 +1201,43 @@ class SteelConcentricallyBracedFrame3D(Building):
             member_options=self.member_options,
         )
 
-        with tempfile.TemporaryDirectory(prefix="femora_modes_") as tmpdir:
-            setup_output = io.StringIO()
-            try:
-                with contextlib.redirect_stdout(setup_output), contextlib.redirect_stderr(setup_output):
-                    run_dir = Path(tmpdir)
-                    model = fm.Model()
-                    model.clear_model()
-                    model.set_results_folder((run_dir / "Results").as_posix())
+        model = fm.Model()
 
-                    kip = 4.44822
-                    inch = 0.0254
-                    lb = 0.453592
-                    ft = 12.0 * inch
-                    default_density = 490.0 * lb / (ft * ft * ft) / 1000.0
-                    modal_material = material
-                    if material is None:
-                        modal_material = dict(type="Elastic", E=29000.0 * kip / (inch * inch))
-                    steel_material, resolved_density = self._resolve_modal_material(
-                        model,
-                        material=modal_material,
-                        material_density=material_density,
-                        default_name="Steel_A992",
-                        default_E=29000.0 * kip / (inch * inch),
-                        default_nu=0.3,
-                        default_density=default_density,
-                    )
+        kip = 4.44822
+        inch = 0.0254
+        lb = 0.453592
+        ft = 12.0 * inch
+        default_density = 490.0 * lb / (ft * ft * ft) / 1000.0
+        modal_material = material
+        if material is None:
+            modal_material = dict(type="Elastic", E=29000.0 * kip / (inch * inch))
+        steel_material, resolved_density = self._resolve_modal_material(
+            model,
+            material=modal_material,
+            material_density=material_density,
+            default_name="Steel_A992",
+            default_E=29000.0 * kip / (inch * inch),
+            default_nu=0.3,
+            default_density=default_density,
+        )
 
-                    building_part = cloned_frame.build(
-                        model=model, material=steel_material,
-                        material_density=resolved_density, G=G)
-                    first_mode_frequency = (
-                        1.0 / cloned_frame.target_period
-                        if cloned_frame.target_period > 0.0
-                        else 0.34
-                    )
-                    damping = model.damping.uniform(
-                        dampingRatio=0.05,
-                        freql=first_mode_frequency,
-                        freq2=10.0 * first_mode_frequency,
-                    )
-                    building_part.set_damping(damping)
+        cloned_frame.build(
+            model=model, material=steel_material,
+            material_density=resolved_density, G=G)
+        model.assembler.create_section(
+            [cloned_frame.name_prefix],
+            num_partitions=0,
+            merge_points=True,
+            partition_algorithm="kd-tree",
+        )
+        model.assembler.assemble(merge_points=False)
+        cloned_frame.apply_fixed_base(model, tol=0.01)
+        cloned_frame.create_rigid_diaphragms(model, verbose=False)
 
-                    model.assembler.create_section(
-                        [cloned_frame.name_prefix],
-                        num_partitions=0,
-                        merge_points=True,
-                        partition_algorithm="kd-tree",
-                    )
-                    model.assembler.assemble(merge_points=False)
-                    cloned_frame.apply_fixed_base(model, tol=0.01)
-                    cloned_frame.create_rigid_diaphragms(model, verbose=False)
+        return model
 
-                    gravity_load = cloned_frame.create_gravity_pattern(model, g=9.81)
-                    constraint_handler = model.analysis.constraint.transformation()
-                    numberer = model.analysis.numberer.rcm()
-                    system = model.analysis.system.bandgeneral()
-                    algorithm = model.analysis.algorithm.newton()
-                    test = model.analysis.test.energyincr(tol=1e-4, max_iter=10, print_flag=5)
-                    integrator = model.analysis.integrator.newmark(gamma=0.6, beta=0.3025)
-                    gravity = model.analysis.transient(
-                        name="gravity",
-                        constraint_handler=constraint_handler,
-                        numberer=numberer,
-                        system=system,
-                        algorithm=algorithm,
-                        test=test,
-                        integrator=integrator,
-                        dt=0.1,
-                        num_steps=300,
-                    )
-
-                    start_node = model.get_start_node_tag()
-                    end_node = model.get_max_node_tag()
-                    eigen_tcl = f"""
+    def _opensees_modes(self, model, folder, executable, num_modes, start_node, end_node):
+        eigen_tcl = f"""
 wipeAnalysis
 constraints Transformation
 numberer RCM
@@ -1268,53 +1267,14 @@ for {{set mode 1}} {{$mode <= $numModes}} {{incr mode}} {{
 wipeAnalysis
 """
 
-                    model.process.add_step(gravity_load, description="Apply gravity load")
-                    model.process.add_step(gravity, description="Gravity analysis")
-                    model.process.add_step(
-                        model.actions.tcl("loadConst -time 0.0"),
-                        description="Hold gravity loads",
-                    )
-                    model.process.add_step(model.actions.tcl(eigen_tcl), description="Eigen analysis")
-
-                    tcl_file = run_dir / "model.tcl"
-                    model.export_to_tcl(tcl_file.as_posix())
-            except Exception:
-                self._print_error_lines(setup_output.getvalue())
-                raise
-
-            completed = subprocess.run(
-                [executable, tcl_file.as_posix()],
-                cwd=run_dir,
-                capture_output=True,
-                text=True,
-            )
-            opensees_output = "\n".join(
-                output for output in (completed.stdout, completed.stderr) if output
-            )
-            if completed.returncode != 0:
-                if opensees_output:
-                    self._print_error_lines(opensees_output)
-                raise RuntimeError(f"OpenSees failed with exit code {completed.returncode}")
-
-            result = self._parse_eigen_stdout(
-                opensees_output,
-                num_modes=num_modes,
-                start_node=start_node,
-                end_node=end_node,
-            )
-            result["node_coordinates"] = np.asarray(model.assembler.get_mesh().points, dtype=float).copy()
-            result["node_ndf"] = np.asarray(model.assembler.get_mesh().point_data["ndf"]).copy()
-            if print_results:
-                self._print_modal_table(
-                    result["frequencies"],
-                    result["periods"],
-                    title="Steel Concentrically Braced Frame 3D Modal Results",
-                )
-            if plot:
-                mesh = model.assembler.get_mesh()
-                self._plot_modal_shapes(mesh, result, scale=plot_scale)
-
-            return result
+        model.process.add_step(model.actions.tcl(eigen_tcl), description="Eigen analysis")
+        path = folder / "modes.tcl"
+        model.export_to_tcl(str(path), decimals=12)
+        run = subprocess.run([executable, str(path)], cwd=folder, capture_output=True, text=True)
+        if run.returncode:
+            raise RuntimeError(f"OpenSees modal analysis failed: {run.stderr.strip()}")
+        return self._parse_eigen_stdout(run.stdout + "\n" + run.stderr, num_modes=num_modes,
+                                        start_node=start_node, end_node=end_node)
 
     def get_recorders(
         self,
@@ -1327,6 +1287,7 @@ wipeAnalysis
         whole_model: bool = False,
         acceleration_basis: str = "unspecified",
         abscissa: str = "time_s",
+        units: Optional[Dict[str, str]] = None,
     ):
         """Return one managed VTKHDF recorder, never a list or fallback recorder.
 
@@ -1350,10 +1311,12 @@ wipeAnalysis
                 Describes the output; it does not transform recorded values.
             abscissa: Index label, normally ``time_s`` or ``load_factor`` for
                 static pushover. This labels result tables, not solver behavior.
+            units: Unit labels saved with this recorder by model.run().
 
         Returns:
-            One managed VTKHDF recorder. Add it to ``model.process`` before
-            the analysis; creating them does not start recording.
+            VTKHDFRecorder: Add the recorder to ``model.process`` before the
+                analysis. After ``model.run()``, ``results[recorder].open()`` returns
+                the floor and member response interface.
 
         Raises:
             ValueError: Model is not assembled, the building is missing,
@@ -1404,9 +1367,13 @@ wipeAnalysis
         recorder = model.recorder.vtkhdf(file_base_name=file_name, resp_types=responses, delta_t=delta_t, **options)
         self._recording_spec = dict(file_name=file_name, responses=responses, delta_t=delta_t,
                                     acceleration_basis=acceleration_basis, abscissa=abscissa)
+        # Each recorder keeps its own conventions, even if another is created later.
+        recorder._building = self
+        recorder._building_spec = self._recording_spec.copy()
+        recorder._building_units = dict(units or {})
         return recorder
 
-    def _results_metadata(self, model, *, units=None, acceleration_basis=None, abscissa=None):
+    def _results_metadata(self, model, *, units=None, acceleration_basis=None, abscissa=None, recording=None):
         mesh = model.assembled_mesh
         if mesh is None:
             raise ValueError("Assemble the building before obtaining structural metadata")
@@ -1462,7 +1429,8 @@ wipeAnalysis
                 and np.any(np.isclose(mesh.points[i, 1], y_grid, rtol=0, atol=1e-7))])
         if any(not nodes for nodes in floor_nodes):
             raise ValueError("Cannot identify structural floor joints from constructed membership")
-        recording = getattr(self, "_recording_spec", {})
+        if recording is None:
+            recording = getattr(self, "_recording_spec", {})
         unit_labels = dict(length=self.length_unit_system, force="model_force_units",
                            moment="model_moment_units", acceleration="model_acceleration_units")
         unit_labels.update(units or {})
@@ -1512,13 +1480,12 @@ wipeAnalysis
     def get_results(self, source, *, model=None, units=None, acceleration_basis=None, abscissa=None):
         """Open BuildingResults using this live building's explicit membership.
 
-        ``model`` defaults to the model used by build(), which must still be
-        alive and assembled. This call creates no metadata files. For a separate
-        Python session, use ``BuildingResults.open(source, metadata=path)``
-        with an explicitly exported structural index instead.
+        A run uses its saved structural index. For file paths, the live
+        building supplies membership from the assembled model.
 
         Args:
-            source (str | Path | list): VTKHDF filename, glob, or partition paths.
+            source (RunResults | RecorderOutput | str | Path | list): A completed run,
+                a recorder output, or VTKHDF paths.
             model (Model | None): Optional explicit assembled model.
             units (dict | None): Unit labels; values are not converted.
             acceleration_basis (str | None): Recorded acceleration convention.
@@ -1535,7 +1502,19 @@ wipeAnalysis
                 peaks = results.summary()
             ```
         """
-        from femora.results import BuildingResults
+        from femora.results import BuildingResults, RecorderOutput, RunResults
+        if isinstance(source, RunResults):
+            matches = [out for out in source.values() if out.building_name == self.name_prefix]
+            if len(matches) != 1:
+                raise ValueError(f"Found {len(matches)} recorders for {self.name_prefix}. "
+                                 "Select one with results[recorder].open().")
+            source = matches[0]
+        if isinstance(source, RecorderOutput):
+            if source.building_name != self.name_prefix:
+                raise ValueError("Recorder does not belong to this building")
+            if any(value is not None for value in (model, units, acceleration_basis, abscissa)):
+                raise ValueError("Run outputs already contain the building metadata")
+            return source.open()
         if model is None:
             model = getattr(self, "_results_model", lambda: None)()
         if model is None:
