@@ -47,6 +47,12 @@ Use `size="full"` to fill the available column or the CSS variable
 Height is in pixels with a minimum of 180. Omit it to scale both axes together.
 The text inside
 the element describes the result if JavaScript or the data is unavailable.
+Set `decimals="2"` on `<femora-plot>` to show up to two decimal places
+on both axes and in the cursor readout. Use `decimals="3"` for finer
+values such as drift percentages. Trailing zeros are omitted. Choose enough
+places to distinguish adjacent ticks. With no setting, the plot uses six
+significant digits. Formatting leaves the data and curve positions unchanged.
+
 Hover over a curve or focus the plot and use the left and right arrow keys
 to inspect samples.
 

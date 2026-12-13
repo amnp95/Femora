@@ -4,6 +4,13 @@ const stage = document.querySelector('#stage');
 const viewport = document.querySelector('#viewport');
 const status = document.querySelector('#status');
 const params = new URLSearchParams(location.search);
+const preview = params.get('preview') === '1';
+
+// Gallery cards reserve the entire viewport for the model, even during loading.
+if (preview) {
+  document.querySelector('#toolbar').style.display = 'none';
+  viewport.style.bottom = '0';
+}
 
 function localAsset(value, directory) {
   if (!value) throw new Error('Missing scene asset');
@@ -103,9 +110,7 @@ try {
   followTheme(view);
   stage.style.width = `${view.width}px`;
   stage.style.height = `${view.height}px`;
-  if (view.orbit) {
-    document.querySelector('#toolbar').style.display = 'none';
-    viewport.style.bottom = '0';
+  if (preview && view.orbit) {
     // Gallery frames ignore pointer events so the entire card stays clickable.
     const card = window.frameElement?.parentElement ?? viewport;
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -116,7 +121,7 @@ try {
       });
       card.addEventListener('pointerleave', () => view.orbit(0));
     }
-  } else {
+  } else if (!preview) {
     attachControls(view);
   }
   const resize = () => {

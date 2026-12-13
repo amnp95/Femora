@@ -18,7 +18,8 @@ export async function createScene(root) {
     if (!modalResponse.ok) throw new Error('Calculated mode shapes could not be loaded');
     modes = await modalResponse.json();
   }
-  const width = 1200, height = 900;
+  const preview = params.get('preview') === '1';
+  const width = preview ? 640 : 1200, height = preview ? 280 : 900;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#f4f3ef');
   const [lx, ly] = geometry.plan_dimensions;
@@ -48,7 +49,7 @@ export async function createScene(root) {
     const a = new THREE.Vector3(...geometry.points[member.nodes[0]]);
     const b = new THREE.Vector3(...geometry.points[member.nodes[1]]);
     const direction = b.clone().sub(a);
-    const radius = member.kind === 'brace' ? .065 : .11;
+    const radius = (member.kind === 'brace' ? .065 : .11) * (preview ? 1.9 : 1);
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, direction.length(), 7), materials[member.kind]);
     mesh.position.copy(a).add(b).multiplyScalar(.5);
     mesh.quaternion.setFromUnitVectors(unitY, direction.normalize());
@@ -83,9 +84,21 @@ export async function createScene(root) {
     support.position.copy(point).add(new THREE.Vector3(0,0,-.25));
     scene.add(support);
   }
+  const render = () => renderer.render(scene, camera);
+  const setTheme = ({background}) => {scene.background.set(background); render();};
+  if (preview) {
+    const offset = camera.position.clone().sub(target);
+    function orbit(fraction) {
+      camera.position.copy(offset).applyAxisAngle(camera.up, fraction * .85).add(target);
+      camera.lookAt(target);
+      render();
+    }
+    orbit(0);
+    return {width, height, orbit, setTheme};
+  }
   const title = document.createElement('div');
   title.className = 'label';
-  title.style.cssText = `left:40px;top:${modes || pushover ? 90 : 24}px;font-size:23px`;
+  if (!modes && !pushover) title.style.cssText = 'left:40px;top:24px;font-size:23px';
   title.textContent = `${geometry.parameters.num_stories} stories | ${lx} x ${ly} m | ${totalHeight} m high`;
   root.appendChild(title);
   const legend = document.createElement('div');
@@ -93,7 +106,6 @@ export async function createScene(root) {
   legend.style.cssText = 'left:40px;bottom:24px;font-size:18px';
   legend.textContent = 'Blue: frame | Orange: braces | Gold: floor masses | Grid: fixed-base level';
   root.appendChild(legend);
-  const render = () => renderer.render(scene, camera);
   if (modes || pushover) {
     const ghostPositions = geometry.members.flatMap(member => member.nodes.flatMap(i => geometry.points[i]));
     const ghost = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',
@@ -101,14 +113,20 @@ export async function createScene(root) {
       new THREE.LineBasicMaterial({color:'#93a4b0',transparent:true,opacity:.35}));
     scene.add(ghost);
     const controls = document.createElement('div');
-    controls.style.cssText = 'position:absolute;left:40px;top:20px;display:flex;gap:16px;align-items:center;font:20px sans-serif';
+    controls.className = 'frame-controls';
     controls.innerHTML = pushover
-      ? `<label>Step <input data-frame aria-label="Pushover step" type="range" min="0" max="${pushover.translations.length-1}" value="${pushover.translations.length-1}"></label><label>Display scale <input data-scale aria-label="Displacement display multiplier" type="range" min="1" max="30" value="10"></label><button type="button">Play</button><label><input type="checkbox" checked> Undeformed</label>`
+      ? `<label>Step <input data-frame aria-label="Pushover step" type="range" min="0" max="${pushover.translations.length-1}" value="${pushover.translations.length-1}"></label><label>Scale <input data-scale aria-label="Displacement display multiplier" type="range" min="1" max="30" value="10"></label><button type="button">Play</button><label><input type="checkbox" checked> Undeformed</label>`
       : '<label>Mode <select data-frame aria-label="Mode number"></select></label><label>Scale <input data-scale aria-label="Relative deformation scale" type="range" min="0" max="2" step="0.05" value="1"></label><button type="button">Animate</button><label><input type="checkbox" checked> Undeformed</label>';
-    root.appendChild(controls);
+    const panel = document.createElement('div');
+    panel.className = 'frame-panel';
+    title.className = 'frame-reading';
+    panel.append(controls, title);
+    document.body.prepend(panel);
+    const viewport = root.parentElement;
+    new ResizeObserver(() => {viewport.style.top = panel.offsetHeight + 'px';}).observe(panel);
     const select = controls.querySelector('[data-frame]');
     if (modes) {
-      modes.frequencies.forEach((f,index) => select.add(new Option(`${index+1}: ${f.toFixed(3)} Hz`, index)));
+      modes.frequencies.forEach((f,index) => select.add(new Option(`${index+1} · ${f.toFixed(3)} Hz`, index)));
       const requestedMode = Number(params.get('mode') || 1);
       if (Number.isInteger(requestedMode) && requestedMode >= 1 && requestedMode <= modes.frequencies.length) {
         select.value = requestedMode - 1;
@@ -139,7 +157,7 @@ export async function createScene(root) {
       for (const {mesh,node} of massMarkers) mesh.position.copy(points[node]);
       title.textContent = pushover
         ? `Step ${mode}/${pushover.translations.length-1} | Roof = ${(1000*pushover.roof_displacement[mode]).toFixed(1)} mm | Base shear = ${pushover.base_shear[mode].toFixed(1)} kN | View x${slider.value}`
-        : `Mode ${mode+1} | f = ${modes.frequencies[mode].toFixed(4)} Hz | T = ${modes.periods[mode].toFixed(4)} s`;
+        : `Frequency ${modes.frequencies[mode].toFixed(3)} Hz   ·   Period ${modes.periods[mode].toFixed(3)} s`;
       render();
     }
     function stop() {if(animation!==null) cancelAnimationFrame(animation);animation=null;animateButton.textContent=pushover?'Play':'Animate';}
@@ -165,6 +183,5 @@ export async function createScene(root) {
     deform();
   }
   render();
-  return {renderer,camera,target,render,width,height,
-    setTheme({background}) {scene.background.set(background); render();}};
+  return {renderer,camera,target,render,width,height,setTheme};
 }

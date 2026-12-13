@@ -10,7 +10,7 @@ The order remains unchanged within every filtered view.
 
 <div
   data-example-gallery
-  data-manifest="../assets/data/examples.json"
+  data-manifest="../assets/data/examples.json?v=2"
 >
   <div class="gallery-empty">
     <div>

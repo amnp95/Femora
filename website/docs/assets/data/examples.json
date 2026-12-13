@@ -112,7 +112,7 @@
       "slug": "steel-concentrically-braced-frame-3d",
       "title": "Steel Braced Frame: From Model to Response",
       "summary": "Build a steel braced frame, calculate its mode shapes, and explore pushover and earthquake response with building-aware results.",
-      "preview": "../assets/viewer/viewer.html?scene=../scenes/steel-braced-frame.js&variant=default",
+      "preview": "../assets/viewer/viewer.html?scene=../scenes/steel-braced-frame.js%3Fv%3D2&variant=default&preview=1",
       "previewTitle": "Five-story concentrically braced steel frame",
       "categories": ["Structures"],
       "tags": ["Steel", "Modal analysis", "Pushover", "Earthquake response"],

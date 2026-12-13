@@ -27,27 +27,50 @@ function scale(values, start, end, ticks) {
       ticks.some((v, i) => !Number.isFinite(v) || (i && v <= ticks[i - 1])))) {
     throw Error("Ticks must increase and cover the data range");
   }
-  const low = ticks ? ticks[0] : min;
+  const low = ticks ? ticks[0] : min > 0 && min < (max - min) * .05 ? 0 : min;
   const high = ticks ? ticks[ticks.length - 1] : max;
   const span = high - low || 1;
   const project = value => start + (value - low) / span * (end - start);
-  ticks = ticks || Array.from({length: 5}, (_, i) => low + span * i / 4);
+  // Keep explicit ticks and include a nearby zero. Choose short, evenly
+  // spaced labels for automatic axes without rounding the inspected values.
+  if (!ticks) {
+    const target = span / 4;
+    const unit = 10 ** Math.floor(Math.log10(target));
+    const step = [1, 2, 2.5, 5, 10].map(n => unit * n)
+      .reduce((a, b) => Math.abs(span / a - 5) < Math.abs(span / b - 5) ? a : b);
+    const first = Math.ceil(low / step - 1e-10);
+    const last = Math.floor((low + span) / step + 1e-10);
+    ticks = Array.from({length: last - first + 1}, (_, i) => (first + i) * step);
+  }
   return {project, ticks};
 }
 
-const format = value => String(Number(value.toPrecision(6))).replace("-", "−");
+function numberFormatter(decimals) {
+  if (decimals === null) {
+    return value => String(Number(value.toPrecision(6))).replace("-", "−");
+  }
+  if (!/^([0-9]|1[0-5])$/.test(decimals)) {
+    throw Error("decimals must be an integer from 0 to 15");
+  }
+  const digits = Number(decimals);
+  return value => String(Number(value.toFixed(digits))).replace("-", "−");
+}
 
 function draw(host, plot, width = 500, height = 306) {
+  const format = numberFormatter(host.getAttribute("decimals"));
   const points = plot.series.flatMap(series => series.points);
   if (!points.length || !points.every(p => p.length === 2 && p.every(Number.isFinite))) {
     throw Error("Expected finite coordinate pairs");
   }
   const preview = host.hasAttribute("preview");
   const fixedHeight = host.hasAttribute("height");
-  const left = fixedHeight ? 74 : 65, right = width - 25;
   const top = 20, bottom = height - (fixedHeight ? 48 : 62);
-  const x = scale(points.map(p => p[0]), left, right, plot.xTicks);
   const y = scale(points.map(p => p[1]), bottom, top, plot.yTicks);
+  const tickWidth = ticks => Math.max(...ticks.map(v => format(v).length)) * (fixedHeight ? 9 : 10);
+  const left = Math.max(58, 37 + tickWidth(y.ticks));
+  const horizontal = scale(points.map(p => p[0]), 0, 1, plot.xTicks);
+  const right = width - Math.max(18, tickWidth(horizontal.ticks) / 2 + 4);
+  const x = {ticks: horizontal.ticks, project: v => left + horizontal.project(v) * (right - left)};
   const fragment = document.createDocumentFragment();
   const legend = document.createElement("div");
   legend.className = "plot-legend";
@@ -67,7 +90,9 @@ function draw(host, plot, width = 500, height = 306) {
     svg(chart, "text", {x: left - 9, y: py + 5, "text-anchor": "end"}, format(v));
   }
   svg(chart, "text", {x: (left + right) / 2, y: height - 11}, plot.x);
-  svg(chart, "text", {transform: `translate(16 ${(top + bottom) / 2}) rotate(-90)`}, plot.y);
+  const titleSize = Math.min(fixedHeight ? 13 : 15, (height - 10) / (.55 * plot.y.length));
+  svg(chart, "text", {transform: `translate(16 ${(top + bottom) / 2}) rotate(-90)`,
+    "font-size": titleSize}, plot.y);
 
   const samples = [];
   plot.series.forEach(({label, kind, points}, i) => {
@@ -91,11 +116,11 @@ function draw(host, plot, width = 500, height = 306) {
       }
     } else throw Error("Unknown series type");
   });
-  if (!preview) inspect(chart, fragment, samples, plot);
+  if (!preview) inspect(chart, fragment, samples, plot, format);
   host.replaceChildren(fragment);
 }
 
-function inspect(chart, fragment, samples, plot) {
+function inspect(chart, fragment, samples, plot, format) {
   const marker = svg(chart, "circle", {visibility: "hidden", r: 8, fill: "none", stroke: "currentColor"});
   const output = document.createElement("output");
   fragment.append(output);

@@ -82,3 +82,48 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #287f91;outline-offs
   .pile-view .mesh-controls .toggles {gap:8px; flex-wrap:wrap}
   .pile-view .mesh-controls .toggles label {gap:4px}
 }
+
+/* Keep the form at reading size while the 3D canvas scales independently. */
+.frame-panel {
+  --rule:color-mix(in srgb, currentColor 20%, transparent);
+  --tint:color-mix(in srgb, currentColor 5%, transparent);
+  margin:0 auto; padding:12px 8px 9px;
+  font:14px/1.4 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  border-bottom:1px solid var(--rule);
+}
+.frame-controls,.frame-controls label {
+  display:flex; align-items:center; justify-content:center; gap:8px;
+}
+.frame-controls {flex-wrap:wrap; gap:10px 22px}
+.frame-controls input {margin:0; accent-color:#398794; cursor:pointer}
+.frame-controls input[type=range] {width:clamp(75px,15vw,130px)}
+.frame-controls input[type=checkbox] {width:16px; height:16px}
+.frame-controls button,.frame-controls select {
+  box-sizing:border-box; height:34px; padding:0 11px; cursor:pointer;
+  font:inherit; font-weight:500; color:inherit;
+  border:1px solid var(--rule); border-radius:7px; background:var(--tint);
+}
+.frame-controls select {
+  appearance:none; padding-right:30px;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),
+                   linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:right 15px center,right 10px center;
+  background-size:5px 5px; background-repeat:no-repeat;
+}
+.frame-controls option {background:var(--viewer-bg)}
+.frame-controls button {min-width:86px; color:white; background:#246f7c}
+.frame-controls button:hover {background:#195a65}
+.frame-reading {margin-top:8px; text-align:center; white-space:pre-wrap; font-size:13px}
+@media(max-width:660px) {
+  .frame-controls {display:grid; grid-template-columns:auto auto; gap:9px 14px}
+  .frame-controls label {justify-content:start}
+  .frame-controls button {justify-self:start}
+}
+@media(max-width:365px) {
+  .frame-panel {font-size:12px; padding-inline:2px}
+  .frame-controls {column-gap:6px}
+  .frame-controls label {gap:4px}
+  .frame-controls select {padding-left:6px}
+  .frame-controls input[type=range] {width:64px}
+}
