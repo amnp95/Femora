@@ -88,6 +88,7 @@ class Analysis(AnalysisComponent):
         num_substeps: Optional[int] = None,
         max_retries: int = 10,
         initialize: bool = False,
+        solver_max_iterations: Optional[int] = None,
     ):
         """Initializes the Analysis with all required components.
 
@@ -122,6 +123,7 @@ class Analysis(AnalysisComponent):
             num_substeps: Number of substeps to try at each sublevel.
             max_retries: Number of times to retry a failed increment at the same
                 step size before using substepping or reporting failure.
+            solver_max_iterations: Optional FemoraX Krylov iteration limit per linear solve.
             initialize: Run OpenSees ``initialize`` after creating the analysis.
 
         Raises:
@@ -216,6 +218,11 @@ class Analysis(AnalysisComponent):
         self.num_substeps = num_substeps
         self.max_retries = max_retries
         self.initialize = initialize
+        if solver_max_iterations is not None and (
+            type(solver_max_iterations) is not int or not 1 <= solver_max_iterations <= 2**31 - 1
+        ):
+            raise ValueError("solver_max_iterations must be a positive 32-bit integer")
+        self.solver_max_iterations = solver_max_iterations
 
     def to_tcl(self) -> str:
         """Render this analysis configuration as OpenSees Tcl commands.
@@ -350,6 +357,7 @@ class Analysis(AnalysisComponent):
             num_sublevels=self.num_sublevels,
             num_substeps=self.num_substeps,
             initialize=True if self.initialize else None,
+            solver_max_iterations=self.solver_max_iterations,
         )
         for component in (
             self.integrator,

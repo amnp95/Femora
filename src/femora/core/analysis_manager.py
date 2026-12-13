@@ -197,6 +197,7 @@ class AnalysisManager:
         steps: Optional[int] = None,
         solution: Optional[str] = None,
         opensees: Optional[Sequence[object]] = None,
+        solver_max_iterations: Optional[int] = None,
     ) -> Union[Analysis, StaticStage]:
         """Create a static Analysis, or a static purpose stage.
 
@@ -224,6 +225,8 @@ class AnalysisManager:
                 or ``"relaxation"``.
             opensees: Purpose stage only: analyses and actions whose Tcl
                 replaces the default OpenSees procedure.
+            solver_max_iterations: Maximum Krylov iterations per linear solve
+                in a detailed FemoraX analysis. Omit to use the solver default.
 
         Returns:
             The registered Analysis instance, or an unregistered StaticStage
@@ -253,6 +256,8 @@ class AnalysisManager:
         }
         given = [key for key, value in components.items() if value is not None]
         if not given:
+            if solver_max_iterations is not None:
+                raise ValueError("solver_max_iterations requires a detailed static analysis")
             if steps is None:
                 raise ValueError("A static purpose stage needs steps (or give every analysis component)")
             return StaticStage(self._mesh_maker, steps=steps, solution=solution, opensees=opensees)
@@ -273,6 +278,7 @@ class AnalysisManager:
                 integrator=integrator,
                 num_steps=num_steps,
                 max_retries=max_retries,
+                solver_max_iterations=solver_max_iterations,
             )
         )
 
