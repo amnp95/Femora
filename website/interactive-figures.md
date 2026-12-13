@@ -90,6 +90,14 @@ check when FemoraX is available. Both commands are separate from the site build.
 For large analyses, extract a small set of histories, profiles or envelope
 points from an existing run offline. Keep full recorder files outside the site.
 
+### Reinforced-concrete column
+
+Run `python scripts/rc_fiber_column_plots.py` with `FEMORA_OPENSEES` set
+to regenerate the two tutorial plots, the comparison and the section data.
+Add `--check` to verify the snapshots. Only the comparison generator needs
+OpenSees. The section viewer reads the concrete patches and steel bar
+positions from `section.json`. Building the site runs neither solver.
+
 ### Cyclic material plots
 
 Run `python scripts/steel02_plots.py --check` to check the axial force at

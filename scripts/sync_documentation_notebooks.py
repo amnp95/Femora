@@ -264,6 +264,7 @@ def _render_notebook(source: Path) -> str:
     if source.relative_to(ROOT).as_posix() in {
         "examples/tutorials/elastic_cantilever.py",
         "examples/tutorials/steel02.py",
+        "examples/tutorials/rc_fiber_column.py",
         "examples/site_response/layered_elastic_soil_column.py",
         "examples/site_response/nonlinear_layered_soil_column.py",
         "examples/soil_structure_interaction/laterally_loaded_pile.py",

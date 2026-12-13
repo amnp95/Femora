@@ -5,10 +5,10 @@ icon: material/view-grid-outline
 
 # Tutorial Gallery
 
-Start with an elastic beam, then explore how steel responds when you reverse the load.
+Start with an elastic beam, reverse the load on a steel bar, then combine steel and concrete in a fiber section.
 
 <link rel="stylesheet" href="../stylesheets/femora-plot.css">
-<script type="module" src="../javascripts/femora-plot.js"></script>
+<script type="module" src="../javascripts/femora-plot.js?v=2"></script>
 
 <div class="learning-gallery">
   <a class="learning-card" href="elastic-cantilever/">
@@ -39,6 +39,22 @@ Start with an elastic beam, then explore how steel responds when you reverse the
         <span>Beginner</span>
         <span>Nonlinear static</span>
         <span>Steel02</span>
+      </div>
+      <span class="learning-card__link">Start tutorial <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
+  <a class="learning-card" href="rc-fiber-column/">
+    <div class="learning-card__preview">
+      <femora-plot preview src="../assets/tutorials/rc-fiber-column/results.json" name="loop" series="Femora" decimals="2">Column hysteresis loop</femora-plot>
+    </div>
+    <div class="learning-card__body">
+      <p class="learning-card__sequence">Tutorial 03</p>
+      <h2>Reinforced-Concrete Fiber Column</h2>
+      <p>Build a fiber section and measure the permanent displacement left by two lateral load cycles.</p>
+      <div class="learning-card__meta" aria-label="Tutorial metadata">
+        <span>Intermediate</span>
+        <span>Concrete02</span>
+        <span>Steel01</span>
       </div>
       <span class="learning-card__link">Start tutorial <span aria-hidden="true">&rarr;</span></span>
     </div>

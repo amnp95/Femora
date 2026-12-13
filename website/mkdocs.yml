@@ -157,6 +157,7 @@ nav:
           - Gallery: tutorials/index.md
           - 'Elastic Cantilever': tutorials/elastic-cantilever.md
           - 'Cyclic Loading of Steel': tutorials/steel02.md
+          - 'Reinforced-Concrete Fiber Column': tutorials/rc-fiber-column.md
       - Examples:
           - Gallery: examples/index.md
           - 'Layered Elastic Soil Column': examples/layered-elastic-soil-column.md
@@ -172,7 +173,6 @@ nav:
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
       - 'Verification: OpenSees and FemoraX':
           - Overview: verification/index.md
-          - 'RC Fiber Column': verification/rc-fiber-column.md
           - 'Staged Construction': verification/staged-construction.md
           - 'Uniform Damping': verification/uniform-damping.md
           - 'DRM Box': verification/drm-box.md
