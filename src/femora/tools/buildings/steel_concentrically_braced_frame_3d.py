@@ -21,12 +21,12 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 import numpy as np
 import pyvista as pv
 
+from femora.components.region.regions import ElementRegion
 from femora.core.material_base import Material
 from femora.components.mesh.general_meshparts import CompositeMesh
 from femora.components.element.elastic_beam_column import ElasticBeamColumnElement
 from femora.components.element.ghost_node import GhostNodeElement
 from femora.components.element.truss import TrussElement
-from femora.core.region_base import RegionBase
 from femora.constants import FEMORA_MAX_NDF
 from femora.core.element_base import Element
 from femora.core.pattern_base import Pattern
@@ -394,7 +394,7 @@ class SteelConcentricallyBracedFrame3D(Building):
             if options["section_factory"] is not None and not callable(options["section_factory"]):
                 raise ValueError("section_factory must be callable")
 
-        self.building_region: Optional[RegionBase] = None
+        self.region: Optional[ElementRegion] = None
         self._brace_elements: List[TrussElement] = []
         self._com_node_tags: List[int] = []
         self._last_period_result: Optional[Dict[str, object]] = None
@@ -701,19 +701,21 @@ class SteelConcentricallyBracedFrame3D(Building):
         self._add_member_self_mass(grid, model, material_density)
         grid = self._add_center_of_mass_nodes(grid, model)
 
-        self.building_region = model.region.element()
+        self.region = model.region.element()
         return model.meshpart.general.composite(
             user_name=self.name_prefix,
             mesh=grid,
-            region=self.building_region,
+            region=self.region,
         )
 
-    def create_rigid_diaphragms(self, model, verbose: bool = True) -> None:
+    def create_rigid_diaphragms(self, model, verbose: bool = True, *, include_masters_in_region: bool = True) -> None:
         """Connect each floor's structural grid nodes to its auxiliary mass node.
 
         Args:
             model (Model): Assembled model containing this building.
             verbose: Print a floor-by-floor constraint summary; default True.
+            include_masters_in_region: Include floor masses in the building
+                region's mass-proportional Rayleigh damping.
 
         Raises:
             ValueError: The building mesh has not been assembled.
@@ -792,6 +794,8 @@ class SteelConcentricallyBracedFrame3D(Building):
                     slave_nodes=[slave_tag],
                 )
             model.constraint.sp.fix(master_tag, [0, 0, 1, 1, 1, 0])
+            if include_masters_in_region:
+                self.region.add_nodes([master_tag])
             if verbose:
                 print(f"{story:>5d}   {'created':<12}{master_tag:<12}{len(slave_tags):<10}{z_floor:<12.3f}")
 
@@ -1375,7 +1379,7 @@ wipeAnalysis
             model.process.add_step(recorder, "Record building response")
             ```
         """
-        if self.building_region is None:
+        if self.region is None:
             raise ValueError("Building region not found. Call build() first.")
         mesh = model.assembled_mesh
         if mesh is None:
@@ -1389,9 +1393,9 @@ wipeAnalysis
         responses = list(node_responses if node_responses is not None else ["disp", "vel", "accel"]) + list(
             element_responses if element_responses is not None else ["force3D", "localForce3D"])
         responses = list(dict.fromkeys(aliases.get(value, value) for value in responses))
-        options = {} if whole_model else {"region": self.building_region}
+        options = {} if whole_model else {"region": self.region}
         if not whole_model:
-            building_cells = np.asarray(mesh.cell_data["Region"]) == self.building_region.tag
+            building_cells = np.asarray(mesh.cell_data["Region"]) == self.region.tag
             cores = np.unique(np.asarray(mesh.cell_data["Core"])[building_cells])
             cores = [int(core) for core in cores if core >= 0]
             if not cores:
@@ -1408,7 +1412,7 @@ wipeAnalysis
             raise ValueError("Assemble the building before obtaining structural metadata")
         region = np.asarray(mesh.cell_data["Region"])
         candidates = {}
-        for index in np.flatnonzero(region == self.building_region.tag):
+        for index in np.flatnonzero(region == self.region.tag):
             cell = mesh.get_cell(int(index))
             if cell.n_points != 2:
                 continue

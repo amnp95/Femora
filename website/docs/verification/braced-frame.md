@@ -56,9 +56,10 @@ time discretization.
 --8<-- "examples/verification/braced_frame.py:model"
 ```
 
-The earthquake's mass-proportional damping is attached to the building's
-region (`building.building_region`), which both programs write and apply as a
-damping region.
+By default, `building.region` includes the floor mass nodes created by
+`create_rigid_diaphragms()`. This comparison uses `include_masters_in_region=False`
+to reproduce the published results. Only nodes connected to the frame elements
+receive mass-proportional damping in this case.
 
 ```python
 --8<-- "examples/verification/braced_frame.py:process"

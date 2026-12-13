@@ -10,7 +10,9 @@ import os
 import numpy as np
 from numpy import abs, arange, array, concatenate, isin, unique, where, zeros
 
+from femora.components.damping.dampings import RayleighDamping
 from femora.components.element.ghost_node import GhostNodeElement
+from femora.components.region.regions import ElementRegion
 from femora.core.event_bus import FemoraEvent
 from femora.utils.progress import Progress
 
@@ -290,6 +292,8 @@ def export_to_tcl(model, filename=None, progress_callback=None, decimals=5):
             # write regions
             f.write("\n# Regions ======================================\n")
             Regions = unique(model.assembled_mesh.cell_data["Region"])
+            # Generated node regions and element groups share the Tcl region namespace.
+            next_group_tag = max([*map(int, model.region.get_all()), *map(int, Regions), 0]) + 1
             for i,regionTag in enumerate(Regions):
                 region = model.region.get(regionTag)
                 if region.get_type().lower() == "noderegion":
@@ -298,6 +302,13 @@ def export_to_tcl(model, filename=None, progress_callback=None, decimals=5):
                 region.elements = list(eleTags[model.assembled_mesh.cell_data["Region"] == regionTag])
                 region.element_range = []
                 f.write(f"{region.to_tcl()} \n")
+                if (isinstance(region, ElementRegion) and region.additional_nodes
+                        and isinstance(region.damping, RayleighDamping)):
+                    tags = region.rayleigh_nodes(model._start_nodetag, num_nodes)
+                    # Keep this beside its parent so later regions retain precedence.
+                    f.write(f"region {next_group_tag} -nodeOnly {' '.join(map(str, tags))} "
+                            f"-rayleigh {region.damping.alphaM} 0 0 0\n")
+                    next_group_tag += 1
                 del region
                 if progress_callback:
                     progress_callback((i / Regions.shape[0]) * 10 + 55, "writing regions")
@@ -307,8 +318,6 @@ def export_to_tcl(model, filename=None, progress_callback=None, decimals=5):
                 element_groups = list(model.group.element.get_all().values())
             if element_groups:
                 f.write("\n# Element Groups ======================================\n")
-                region_tags = [int(tag) for tag in model.region.get_all().keys()]
-                next_group_tag = max(region_tags + [int(tag) for tag in Regions] + [0]) + 1
                 for group in element_groups:
                     group.assign_tag(next_group_tag)
                     next_group_tag += 1

@@ -20,6 +20,7 @@ from femora.core.meshpart_base import MeshPart
 from femora.components.mesh.general_meshparts import CompositeMesh
 from femora.components.element.elastic_beam_column import ElasticBeamColumnElement
 from femora.components.element.ghost_node import GhostNodeElement
+from femora.components.region.regions import ElementRegion
 from femora.core.material_base import Material
 from femora.tools.sections import aisc
 from femora.core.element_base import Element
@@ -124,7 +125,7 @@ class FEMA_SAC_SteelFrame(Building):
         self.col_sections: Dict[Tuple[int, int, int], str] = {}
         self.beam_x_sections: Dict[Tuple[int, int, int], str] = {}
         self.beam_y_sections: Dict[Tuple[int, int, int], str] = {}
-        self.building_region: Optional[RegionBase] = None
+        self.region: Optional[ElementRegion] = None
         
         # Use provided map or None
         self.section_map = section_map
@@ -847,14 +848,14 @@ class FEMA_SAC_SteelFrame(Building):
                   f"(x={x_center:.1f}, y={y_center:.1f}, "
                   f"z={z_coords[1]:.1f}..{z_coords[-1]:.1f})")
 
-        self.building_region = model.region.element()
+        self.region = model.region.element()
         return model.meshpart.general.composite(
             user_name=f"{self.name_prefix}",
             mesh=grid,
-            region=self.building_region,
+            region=self.region,
         )
 
-    def create_rigid_diaphragms(self, model, verbose: bool = True):
+    def create_rigid_diaphragms(self, model, verbose: bool = True, *, include_masters_in_region: bool = True):
         """
         Creates rigid diaphragm constraints for each floor.
         
@@ -863,6 +864,12 @@ class FEMA_SAC_SteelFrame(Building):
         that intermediate beam nodes (from subdivided beams) are excluded.
         
         Must be called AFTER model.assembler.assemble().
+
+        Args:
+            model: Assembled model containing this building.
+            verbose: Print a floor-by-floor constraint summary.
+            include_masters_in_region: Include floor masses in the building
+                region's mass-proportional Rayleigh damping.
         """
         mesh = model.assembled_mesh
         if mesh is None:
@@ -962,6 +969,8 @@ class FEMA_SAC_SteelFrame(Building):
             # Keep diaphragm master nodes vertical/rotationally stable while
             # leaving in-plane translation and Rz free for lateral modes.
             model.constraint.sp.fix(master_tag, [0, 0, 1, 1, 1, 0])
+            if include_masters_in_region:
+                self.region.add_nodes([master_tag])
 
         if verbose:
             print(border)
@@ -1351,7 +1360,7 @@ wipeAnalysis
         Returns:
             List containing the MPCORecorder instance.
         """
-        if self.building_region is None:
+        if self.region is None:
             raise ValueError("Building region not found. Call build() first.")
 
         mesh = model.assembled_mesh
@@ -1377,7 +1386,7 @@ wipeAnalysis
             import numpy as _np
 
             if cores_arr is not None and region_arr is not None:
-                mask = (region_arr == int(self.building_region.tag))
+                mask = (region_arr == int(self.region.tag))
                 if meshpart_arr is not None:
                     mask = mask & (meshpart_arr != 0)
                 selected = _np.unique(cores_arr[mask])
@@ -1391,7 +1400,7 @@ wipeAnalysis
             file_name=file_name,
             element_responses=element_responses,
             node_responses=node_responses,
-            regions=[self.building_region],
+            regions=[self.region],
             delta_t=delta_t,
             cores=cores_arg,
         )
