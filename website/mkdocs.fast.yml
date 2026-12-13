@@ -51,7 +51,6 @@ nav:
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
       - 'Verification: OpenSees and FemoraX':
           - Overview: verification/index.md
-          - 'Steel Braced Frame': verification/braced-frame.md
           - 'RC Fiber Column': verification/rc-fiber-column.md
           - 'Staged Construction': verification/staged-construction.md
           - 'Uniform Damping': verification/uniform-damping.md
