@@ -175,9 +175,7 @@ nav:
           - 'Foundation Contact and Separation': examples/embedded-block-contact.md
           - 'Elastic and Plastic Basin': examples/basin.md
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
-      - 'Verification: OpenSees and FemoraX':
-          - Overview: verification/index.md
-          - 'Performance and Scaling': verification/performance-and-scaling.md
   - 'Technical Reference':
+      - 'Performance and Scaling': verification/performance-and-scaling.md
       - 'Mesh Data Schema': technical-reference/mesh-data-schema.md
   - 'API Reference': reference/
