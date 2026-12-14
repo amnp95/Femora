@@ -43,6 +43,8 @@ nav:
           - 'Partitioned Layered Soil Domain': examples/partitioned-layered-soil-domain.md
           - 'Deconvolved Ricker-Wave Site Response': examples/deconvolved-ricker-site-response.md
           - 'Nonlinear Layered Soil Column': examples/nonlinear-layered-soil-column.md
+          - 'Staged Construction': examples/staged-construction.md
+          - 'Embankment Construction': examples/embankment.md
           - 'Laterally Loaded Pile': examples/laterally-loaded-pile.md
           - 'Boundary Effects in Dynamic Pile-Soil Interaction': examples/dynamic-pile-soil-interaction.md
           - 'Two-Pile Bent Under DRM Excitation': examples/two-pile-bent-drm.md
@@ -52,7 +54,6 @@ nav:
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
       - 'Verification: OpenSees and FemoraX':
           - Overview: verification/index.md
-          - 'Staged Construction': verification/staged-construction.md
           - 'Uniform Damping': verification/uniform-damping.md
           - 'DRM Box': verification/drm-box.md
           - 'Performance and Scaling': verification/performance-and-scaling.md

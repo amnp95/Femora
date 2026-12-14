@@ -127,3 +127,37 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #287f91;outline-offs
   .frame-controls select {padding-left:6px}
   .frame-controls input[type=range] {width:64px}
 }
+
+@media(max-width:265px) {
+  .fill-view #toolbar span {display:none}
+}
+
+.section-view {
+  display:flex; flex-direction:column; font:14px system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.section-view #viewport {position:relative; inset:auto; flex:1; min-height:0}
+.section-view #toolbar {position:static; flex-wrap:wrap}
+.section-view .frame-panel {width:100%; box-sizing:border-box}
+.section-view .frame-controls {display:flex; gap:8px 16px}
+.section-view .frame-controls + .frame-controls {margin-top:9px}
+.section-view output {width:4ch; text-align:right}
+.section-view .color-key,.section-view .readings {
+  display:flex; align-items:center; justify-content:center; gap:12px;
+  font-size:13px; text-align:center;
+}
+.section-view .color-key {height:34px; padding-bottom:10px}
+.section-view .color-key i {width:12px; height:12px; border-radius:3px}
+.section-view .ramp {position:relative; height:11px; width:min(43%,340px); border-radius:3px}
+.section-view .ramp span {position:absolute; top:14px; transform:translateX(-50%); font-size:12px}
+.section-view .readings {gap:6%; padding:8px 0}
+.section-view strong {display:block; font-size:18px; font-weight:550}
+@media(max-width:540px) {
+  .section-view,.section-view .readings {font-size:12px}
+  .section-view .frame-controls {gap:6px 10px}
+  .section-view .frame-controls select,.section-view .frame-controls button {height:30px}
+  .section-view .frame-controls input[type=range] {width:25vw}
+  .section-view .frame-controls button {min-width:0}
+  .section-view .ramp span {font-size:10px}
+  .section-view strong {font-size:15px}
+}

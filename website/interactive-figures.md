@@ -148,3 +148,21 @@ To refresh the paired profiles, set `FEMORA_OPENSEES` to the OpenSees executable
 runs the gallery model at four interface penalties in a temporary directory and writes
 `comparison.json` after the four OpenSees runs and the Femora run pass
 the comparison check. Rebuild the docs to display the overlays.
+
+### Staged construction
+
+Run `python scripts/staged_construction_plots.py --check` to verify the four
+stages, the single-placement reference and the gallery mesh. Omit `--check`
+to refresh the snapshots. Setting `FEMORA_OPENSEES` also checks the final
+gravity increment of the single placement. The optional `breaks` list in a
+line series contains zero-based indices at which new polylines start.
+This keeps lift profiles separate at a common elevation.
+
+### Embankment construction
+
+Run `python scripts/embankment_plots.py` to regenerate the six settlement
+maps and the ground profiles. Use `--check` to verify the snapshots. The
+generator checks symmetry and vertical equilibrium. The shared 3D viewer
+reads the brick connectivity, nodal displacements in mm and cell stresses
+in kPa from `fields.json`. The gallery uses only the small settlement
+snapshot in `stages.json`. The documentation build does not run the model.

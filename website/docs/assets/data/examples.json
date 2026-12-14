@@ -6,7 +6,8 @@
     "Nonlinear Analysis",
     "Soil-Structure Interaction",
     "Interfaces",
-    "Structures"
+    "Structures",
+    "Construction"
   ],
   "examples": [
     {
@@ -52,6 +53,28 @@
       "tags": ["Nonlinear", "Material staging", "Hysteresis"],
       "level": "Advanced",
       "prerequisites": ["layered-elastic-soil-column"]
+    },
+    {
+      "slug": "staged-construction",
+      "title": "Staged Construction",
+      "summary": "Place four lifts of soil and see why the greatest settlement occurs inside the fill.",
+      "preview": "../assets/viewer/viewer.html?scene=../scenes/soil-column.js%3Fv%3D2&variant=construction&preview=1",
+      "previewTitle": "Four lifts of elastic fill",
+      "categories": ["Construction"],
+      "tags": ["Activation", "Gravity", "Settlement"],
+      "level": "Intermediate",
+      "prerequisites": []
+    },
+    {
+      "slug": "embankment",
+      "title": "Embankment Construction",
+      "summary": "Place a stepped embankment on soft ground and compare crest and foundation settlement after each fill layer.",
+      "preview": "../assets/examples/embankment/preview.html?v=2",
+      "previewTitle": "Settlement beneath the embankment",
+      "categories": ["Construction"],
+      "tags": ["Plane strain", "Activation", "Settlement"],
+      "level": "Intermediate",
+      "prerequisites": ["staged-construction"]
     },
     {
       "slug": "laterally-loaded-pile",

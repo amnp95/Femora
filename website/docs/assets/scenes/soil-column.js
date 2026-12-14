@@ -6,10 +6,16 @@ export async function createScene(root) {
   const params = new URLSearchParams(location.search);
   const variant = params.get('variant');
   const preview = params.get('preview') === '1';
-  if (!['elastic', 'nonlinear'].includes(variant)) throw new Error('Unknown column');
-  const response = await fetch(new URL('../examples/soil-column/mesh.json', import.meta.url));
+  const staged = variant === 'construction';
+  if (!staged && !['elastic', 'nonlinear'].includes(variant)) throw new Error('Unknown column');
+  const folder = staged ? 'staged-construction' : 'soil-column';
+  const response = await fetch(new URL(`../examples/${folder}/mesh.json`, import.meta.url));
   if (!response.ok) throw new Error('Missing soil profile');
-  const {x, y, z, parts, colors} = await response.json();
+  const data = await response.json();
+  const {x, y, z} = staged ? data.mesh : data;
+  const parts = staged ? Array.from({length:data.mesh.lifts}, (_, i) => ({
+    start:i*(z.length-1)/data.mesh.lifts, end:(i+1)*(z.length-1)/data.mesh.lifts
+  })) : data.parts;
   const soils = [...new Set(parts.map(part => part.soil))];
   const width = preview ? 640 : 180, height = preview ? 280 : 400;
   const dx = x[1] - x[0], dy = y[1] - y[0], depth = z.at(-1) - z[0];
@@ -55,7 +61,10 @@ export async function createScene(root) {
       return {label:name + ' ' + tag, color:'#' + color.getHexString()};
     });
   }
-  const soilGroups = parts.map(p => ({label:p.soil, color:colors[soils.indexOf(p.soil)]}));
+  const fillColors = ['#315870', '#438481', '#c09855', '#b46342'];
+  const soilGroups = parts.map((p,i) => staged
+    ? {label:'Lift ' + (i+1), color:fillColors[i]}
+    : {label:p.soil, color:data.colors[soils.indexOf(p.soil)]});
   if (preview) {
     const initialOffset = camera.position.clone().sub(target);
     materials.forEach((material, i) => material.color.set(soilGroups[i].color));
@@ -67,6 +76,24 @@ export async function createScene(root) {
     return {width, height, orbit, setTheme({dark}) {
       wire.color.set(dark ? 0xe2e8ed : 0x172832);
       orbit(0);
+    }};
+  }
+
+  if (staged) {
+    document.body.classList.add("fill-view");
+    const draw = () => renderer.render(scene, camera);
+    materials.forEach((m,i) => m.color.set(soilGroups[i].color));
+    const slider = window.frameElement?.closest('fill-stages')?.querySelector('input');
+    function update() {
+      const stage = Number(slider?.value ?? parts.length);
+      for (const cell of cells) cell.visible = cell.userData.index < stage;
+      draw();
+    }
+    slider?.addEventListener('input', update);
+    window.addEventListener('pagehide', () => slider?.removeEventListener('input', update));
+    return {width, height, renderer, camera, target, render:draw, setTheme({dark}) {
+      wire.color.set(dark ? 0xe2e8ed : 0x172832);
+      update();
     }};
   }
 

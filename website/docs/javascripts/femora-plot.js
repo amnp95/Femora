@@ -95,7 +95,7 @@ function draw(host, plot, width = 500, height = 306) {
     "font-size": titleSize}, plot.y);
 
   const samples = [];
-  plot.series.forEach(({label, kind, points}, i) => {
+  plot.series.forEach(({label, kind, points, breaks = []}, i) => {
     const color = `var(--plot-${i % 4})`;
     const key = document.createElement("span");
     key.style.setProperty("--series", color);
@@ -108,8 +108,15 @@ function draw(host, plot, width = 500, height = 306) {
       return [px, py];
     });
     if (kind === "line") {
-      const line = svg(chart, "polyline", {points: coords.join(" "), stroke: color, "stroke-width": 2.5, fill: "none"});
-      if (key.className === "dashed") line.setAttribute("stroke-dasharray", "6 4");
+      // A new branch can start at the same elevation with a different datum.
+      let start = 0;
+      for (const end of [...breaks, coords.length]) {
+        const line = svg(chart, "polyline", {
+          points: coords.slice(start, end).join(" "), stroke: color, "stroke-width": 2.5, fill: "none"
+        });
+        if (key.className === "dashed") line.setAttribute("stroke-dasharray", "6 4");
+        start = end;
+      }
     } else if (kind === "scatter") {
       for (const [cx, cy] of coords) {
         svg(chart, "circle", {cx, cy, r: 5, fill: color, stroke: "var(--md-default-bg-color)"});

@@ -21,6 +21,7 @@ import nbformat
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIRS = (
+    ROOT / "examples" / "construction",
     ROOT / "examples" / "tutorials",
     ROOT / "examples" / "site_response",
     ROOT / "examples" / "soil_structure_interaction",
@@ -264,6 +265,8 @@ def _render_notebook(source: Path) -> str:
     if source.relative_to(ROOT).as_posix() in {
         "examples/tutorials/elastic_cantilever.py",
         "examples/tutorials/steel02.py",
+        "examples/construction/staged_construction.py",
+        "examples/construction/embankment.py",
         "examples/tutorials/rc_fiber_column.py",
         "examples/site_response/layered_elastic_soil_column.py",
         "examples/site_response/nonlinear_layered_soil_column.py",
