@@ -268,6 +268,7 @@ def _render_notebook(source: Path) -> str:
         "examples/construction/staged_construction.py",
         "examples/construction/embankment.py",
         "examples/tutorials/rc_fiber_column.py",
+        "examples/tutorials/uniform_damping.py",
         "examples/site_response/layered_elastic_soil_column.py",
         "examples/site_response/nonlinear_layered_soil_column.py",
         "examples/soil_structure_interaction/laterally_loaded_pile.py",

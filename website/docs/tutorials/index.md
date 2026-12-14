@@ -5,7 +5,7 @@ icon: material/view-grid-outline
 
 # Tutorial Gallery
 
-Start with an elastic beam, reverse the load on a steel bar, then combine steel and concrete in a fiber section.
+Start with an elastic beam, reverse the load on a steel bar, combine steel and concrete in a fiber section, then explore free vibration.
 
 <link rel="stylesheet" href="../stylesheets/femora-plot.css">
 <script type="module" src="../javascripts/femora-plot.js?v=2"></script>
@@ -55,6 +55,22 @@ Start with an elastic beam, reverse the load on a steel bar, then combine steel 
         <span>Intermediate</span>
         <span>Concrete02</span>
         <span>Steel01</span>
+      </div>
+      <span class="learning-card__link">Start tutorial <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
+  <a class="learning-card" href="uniform-damping/">
+    <div class="learning-card__preview">
+      <femora-plot preview src="../assets/tutorials/uniform-damping/results.json" name="slow" series="Femora">Free vibration of the 1 Hz cantilever</femora-plot>
+    </div>
+    <div class="learning-card__body">
+      <p class="learning-card__sequence">Tutorial 04</p>
+      <h2>Uniform Damping</h2>
+      <p>Give two cantilevers the same base pulse and measure how much motion each loses per cycle.</p>
+      <div class="learning-card__meta" aria-label="Tutorial metadata">
+        <span>Intermediate</span>
+        <span>Free vibration</span>
+        <span>Damping</span>
       </div>
       <span class="learning-card__link">Start tutorial <span aria-hidden="true">&rarr;</span></span>
     </div>
