@@ -38,6 +38,7 @@ nav:
           - 'Cyclic Loading of Steel': tutorials/steel02.md
           - 'Reinforced-Concrete Fiber Column': tutorials/rc-fiber-column.md
           - 'Uniform Damping': tutorials/uniform-damping.md
+          - 'Introducing Seismic Waves with DRM': tutorials/drm-box.md
       - Examples:
           - Gallery: examples/index.md
           - 'Layered Elastic Soil Column': examples/layered-elastic-soil-column.md
@@ -55,7 +56,6 @@ nav:
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
       - 'Verification: OpenSees and FemoraX':
           - Overview: verification/index.md
-          - 'DRM Box': verification/drm-box.md
           - 'Performance and Scaling': verification/performance-and-scaling.md
   - 'Technical Reference':
       - 'Mesh Data Schema': technical-reference/mesh-data-schema.md

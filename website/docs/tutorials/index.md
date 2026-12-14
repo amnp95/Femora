@@ -5,7 +5,7 @@ icon: material/view-grid-outline
 
 # Tutorial Gallery
 
-Start with an elastic beam, reverse the load on a steel bar, combine steel and concrete in a fiber section, then explore free vibration.
+Start with an elastic beam, reverse the load on a steel bar, combine steel and concrete in a fiber section, then explore free vibration and wave propagation.
 
 <link rel="stylesheet" href="../stylesheets/femora-plot.css">
 <script type="module" src="../javascripts/femora-plot.js?v=2"></script>
@@ -71,6 +71,22 @@ Start with an elastic beam, reverse the load on a steel bar, combine steel and c
         <span>Intermediate</span>
         <span>Free vibration</span>
         <span>Damping</span>
+      </div>
+      <span class="learning-card__link">Start tutorial <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
+  <a class="learning-card" href="drm-box/">
+    <div class="learning-card__preview">
+      <femora-plot preview src="../assets/tutorials/drm-box/results.json" name="acceleration" series="Femora">Surface acceleration from a Ricker pulse</femora-plot>
+    </div>
+    <div class="learning-card__body">
+      <p class="learning-card__sequence">Tutorial 05</p>
+      <h2>Introducing Seismic Waves with DRM</h2>
+      <p>Send a wave through a soil box and check the surface motion against the free field.</p>
+      <div class="learning-card__meta" aria-label="Tutorial metadata">
+        <span>Intermediate</span>
+        <span>Wave propagation</span>
+        <span>H5DRM</span>
       </div>
       <span class="learning-card__link">Start tutorial <span aria-hidden="true">&rarr;</span></span>
     </div>

@@ -161,3 +161,6 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #287f91;outline-offs
   .section-view .ramp span {font-size:10px}
   .section-view strong {font-size:15px}
 }
+
+.drm-player {align-items:center; gap:10px}
+.drm-player output {width:7ch; text-align:left}
