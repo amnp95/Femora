@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -31,7 +32,7 @@ def _executable() -> Path:
     # Only look outside the package in a source checkout.
     if package.parent.name == "src" and (package.parents[1] / "pyproject.toml").is_file():
         build = package.parents[2] / "FemoraX" / "build"
-        for preset in ("macos", "macos-openmp", "cpu-release", "cpu-debug"):
+        for preset in ("macos-openmp", "macos", "cpu-release", "cpu-debug"):
             candidates.append(build / preset / "src" / "app" / name)
     for path in candidates:
         if path.is_file() and os.access(path, os.X_OK):
@@ -93,10 +94,33 @@ def _prepare(model, model_file: Path):
     return outputs, names
 
 
-def run_model(model, *, output_dir=None, show_output=False) -> RunResults:
+def _thread_environment(solver, threads):
+    if threads is None:
+        return None
+    if type(threads) is not int or threads < 1:
+        raise ValueError("threads must be a positive integer")
+    env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE")
+    try:
+        report = subprocess.run(
+            [str(solver), "info"], env=env, capture_output=True, text=True,
+            check=True, timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeSetupError(f"Could not check FemoraX CPU threads: {exc}") from exc
+    match = re.search(r"^default space: (OpenMP|Serial) \(concurrency (\d+)", report.stdout, re.M)
+    if not match or int(match[2]) != threads or (threads > 1 and match[1] != "OpenMP"):
+        raise RuntimeSetupError(
+            f"FemoraX cannot use {threads} CPU threads. Check fm.info(), the OpenMP "
+            "solver and your CPU allocation."
+        )
+    return env
+
+
+def run_model(model, *, threads=None, output_dir=None, show_output=False) -> RunResults:
     """Export and run in a fresh directory, publishing metadata only on success.
 
     Args:
+        threads: Optional CPU thread count for this run only.
         model: Assembled model with a process.
         output_dir: Optional parent folder for the run.
         show_output: Echo the solver log to stdout.
@@ -105,6 +129,7 @@ def run_model(model, *, output_dir=None, show_output=False) -> RunResults:
         RunResults: A lightweight index of the completed run.
     """
     solver = _executable()
+    env = _thread_environment(solver, threads)
     parent = Path(output_dir or model.model_path or ".").resolve()
     parent.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="femora-", dir=parent))
@@ -117,7 +142,7 @@ def run_model(model, *, output_dir=None, show_output=False) -> RunResults:
     with log.open("w", encoding="utf-8", buffering=1) as stream:
         try:
             with subprocess.Popen(
-                [str(solver), "run", model_file.name], cwd=root,
+                [str(solver), "run", model_file.name], cwd=root, env=env,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace",
             ) as process:

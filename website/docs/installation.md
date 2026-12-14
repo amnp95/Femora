@@ -139,11 +139,30 @@ verifies the published checksum, validates startup, and sets
 
 ## Verify the Installation
 
-The quickest verification is to import Femora in Python:
+To see which solver and how many CPU threads a local analysis will use, run
 
-```bash
-python -c "import femora; print(femora.__name__)"
+```python
+import femora as fm
+
+fm.info()
 ```
+
+The first section describes your computer. The **FemoraX** section describes
+the solver selected for `model.run()`. For example, on a computer with eight
+logical CPUs, you might see
+
+```text
+  CPU threads    OpenMP enabled
+  GPU backend    None in this build
+  MPI support    disabled
+  model.run()    CPU · 4 threads (OpenMP) · 1 process
+```
+
+Here one process can use four CPU threads. With OpenMP enabled, choose the
+thread count for a single analysis with `model.run(threads=4)`. To set a
+default for the session, set `OMP_NUM_THREADS` before starting Python.
+A serial solver uses one thread. Detecting a GPU alone does not enable GPU execution.
+Check the selected backend on the `model.run()` line.
 
 You can also check that the main workflow entry is available:
 

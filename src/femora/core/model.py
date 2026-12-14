@@ -299,10 +299,15 @@ class Model:
 
         return _export_to_json(self, filename=filename, indent=indent)
 
-    def run(self, *, output_dir: str | Path | None = None, show_output: bool = False) -> RunResults:
+    def run(
+        self, *, threads: int | None = None, output_dir: str | Path | None = None,
+        show_output: bool = False,
+    ) -> RunResults:
         """Run the current process locally with FemoraX.
 
         Args:
+            threads: CPU threads for this run. Defaults to the solver environment.
+                More than one requires an OpenMP solver.
             output_dir: Parent for a new, independent run directory. Defaults
                 to model_path or the current directory. Use relative recorder
                 paths and results folders within the run.
@@ -313,7 +318,8 @@ class Model:
             recorders in the process. No recorder is added automatically.
 
         Raises:
-            RuntimeSetupError: FemoraX could not be found.
+            ValueError: The thread count is not a positive integer.
+            RuntimeSetupError: FemoraX is missing or cannot use the requested threads.
             RuntimeExecutionError: Execution failed or an expected output is missing.
             NotImplementedError: A component cannot be exported to FemoraX.
 
@@ -327,7 +333,7 @@ class Model:
         """
         from femora.io.run_model import run_model
 
-        return run_model(self, output_dir=output_dir, show_output=show_output)
+        return run_model(self, threads=threads, output_dir=output_dir, show_output=show_output)
 
     def export(self, filename: str | None = None) -> bool:
         """Export the model as a FemoraX model file.
