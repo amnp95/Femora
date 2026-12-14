@@ -7,41 +7,35 @@
 
 # femora-colab-input: examples/inputs/motions/FrequencySweep.acc
 # femora-colab-input: examples/inputs/motions/FrequencySweep.time
-# femora-colab-env: FEMORA_EXAMPLE_PARTITIONS=0
-# femora-postprocess: examples/site_response/partitioned_layered_soil_domain_postprocess.py
 
 # %% [markdown]
-# # Partitioned Layered Soil Domain
-#
-# Extend the layered soil column to a 10 m by 10 m domain and partition its
-# finite-element mesh into eight connected subdomains with METIS. The generated
-# Colab notebook uses the same model in forced-serial mode because its packaged
-# OpenSees runtime is not MPI-enabled.
+# # Partitioned layered soil domain
+# Extend the elastic column to a 10 m by 10 m domain. Run the model
+# locally with Femora or export it for OpenSeesMP.
 
 # %%
-"""Build a partitioned 3D layered site-response model with the current API."""
-
-from __future__ import annotations
-
 import os
 from pathlib import Path
 
-from femora import Model, runtime
-from femora.utils.paths import motions_dir
+from femora import runtime
 
+# --8<-- [start:imports]
+import numpy as np
+
+from femora import Model
+from femora.utils.paths import motions_dir
+# --8<-- [end:imports]
+
+# The optional OpenSees export uses the requested number of partitions.
+partitions = os.environ.get("FEMORA_EXAMPLE_PARTITIONS")
+export_tcl = partitions is not None
+ranks = int(partitions or 0)
 
 # --8<-- [start:configuration]
-OUTPUT_DIR = Path("example_outputs") / "partitioned_layered_soil_domain"
-RESULTS_DIR = OUTPUT_DIR / "results"
-OPENSEES = os.environ.get("FEMORA_OPENSEES")
-NUM_PARTITIONS = int(os.environ.get("FEMORA_EXAMPLE_PARTITIONS", "8"))
-PLOT_MODEL = False
-
 DOMAIN_WIDTH = 10.0
 DOMAIN_DEPTH = 18.0
 HORIZONTAL_ELEMENT_SIZE = 1.0
 GRAVITY = 9.81
-DYNAMIC_DT = 0.001
 DYNAMIC_FINAL_TIME = 40.0
 
 LAYERS = [
@@ -63,13 +57,7 @@ LAYERS = [
 
 # %%
 # --8<-- [start:model-and-mesh]
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-model = Model(
-    model_name="partitioned_layered_soil_domain",
-    model_path=str(OUTPUT_DIR.resolve()),
-)
-model.set_results_folder(RESULTS_DIR.resolve().as_posix())
-
+model = Model(model_name="partitioned_layered_soil_domain")
 damping = model.damping.frequency_rayleigh(
     user_name="soil_damping",
     f1=2.76,
@@ -83,11 +71,8 @@ layer_names = []
 horizontal_cells = round(DOMAIN_WIDTH / HORIZONTAL_ELEMENT_SIZE)
 
 for name, shear_modulus, unit_weight, thickness, element_size in LAYERS:
-    density_si = unit_weight * 1_000.0 / GRAVITY
-    shear_velocity = (shear_modulus / density_si) ** 0.5
+    density = unit_weight / GRAVITY
     young_modulus = 2.0 * shear_modulus * 1.3 / 1_000.0
-    density = density_si / 1_000.0
-    print(f"{name:24s} Vs = {shear_velocity:7.2f} m/s")
 
     material = model.material.nd.elastic_isotropic(
         user_name=f"{name}_material",
@@ -96,10 +81,9 @@ for name, shear_modulus, unit_weight, thickness, element_size in LAYERS:
         rho=density,
     )
     element = model.element.brick.std(
+        lumped=True,
         ndof=3,
         material=material,
-        b1=0.0,
-        b2=0.0,
         b3=-GRAVITY * density,
     )
     model.meshpart.volume.uniform_rectangular_grid(
@@ -124,35 +108,36 @@ for name, shear_modulus, unit_weight, thickness, element_size in LAYERS:
 # %% [markdown]
 # ## Partition and constrain the domain
 #
-# By default, METIS partitions the cell-connectivity graph into eight connected,
-# approximately balanced subdomains. Set `FEMORA_EXAMPLE_PARTITIONS=0` to build
-# the same model as a forced-serial domain; the Colab setup applies this override
-# automatically.
+# Use a single assembly section. Only OpenSeesMP needs the explicit METIS cut.
 
 # %%
-# --8<-- [start:partition-and-constraints]
-model.assembler.create_section(
-    meshparts=layer_names,
-    num_partitions=NUM_PARTITIONS,
-    partitioner="metis",
-    merge_points=True,
-)
-model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
+if ranks > 1:
+    # --8<-- [start:metis]
+    model.assembler.create_section(
+        meshparts=layer_names, num_partitions=ranks, partitioner="metis",
+    )
+    # --8<-- [end:metis]
+else:
+    # --8<-- [start:section]
+    model.assembler.create_section(meshparts=layer_names)
+    # --8<-- [end:section]
 
+# --8<-- [start:constraints]
+model.assembler.assemble()
 model.constraint.mp.laminar_boundary(
     bounds=(-DOMAIN_DEPTH + 0.1, 0.0),
     dofs=[1, 2, 3],
     direction=3,
 )
 model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1.0e-6)
-# --8<-- [end:partition-and-constraints]
+# --8<-- [end:constraints]
 
 
 # %% [markdown]
 # ## Apply the motion and define the analyses
 
 # %%
-# --8<-- [start:analysis]
+# --8<-- [start:loading]
 motion_directory = motions_dir()
 excitation = model.time_series.path(
     filePath=(motion_directory / "FrequencySweep.acc").resolve().as_posix(),
@@ -163,88 +148,108 @@ uniform_excitation = model.pattern.uniform_excitation(
     dof=1,
     time_series=excitation,
 )
+# --8<-- [end:loading]
+
+# %%
+# --8<-- [start:recorder]
 response_recorder = model.recorder.vtkhdf(
     file_base_name="partitioned_site_response.vtkhdf",
     resp_types=["accel", "disp", "vel"],
     delta_t=0.01,
 )
 
-constraint_handler = model.analysis.constraint.transformation()
-if NUM_PARTITIONS > 1:
-    numberer = model.analysis.numberer.parallelrcm()
-    system = model.analysis.system.mumps()
-else:
-    numberer = model.analysis.numberer.rcm()
-    system = model.analysis.system.bandgeneral()
-algorithm = model.analysis.algorithm.linear()
-test = model.analysis.test.normunbalance(tol=1.0e-8, max_iter=10)
-integrator = model.analysis.integrator.newmark(gamma=0.6, beta=0.3025)
+# --8<-- [end:recorder]
 
-gravity_analysis = model.analysis.transient(
-    name="gravity",
-    constraint_handler=constraint_handler,
-    numberer=numberer,
-    system=system,
-    algorithm=algorithm,
-    test=test,
-    integrator=integrator,
-    dt=1.0,
-    num_steps=30,
-)
-dynamic_analysis = model.analysis.transient(
-    name="frequency_sweep",
-    constraint_handler=constraint_handler,
-    numberer=numberer,
-    system=system,
-    algorithm=algorithm,
-    test=test,
-    integrator=integrator,
-    dt=DYNAMIC_DT,
-    final_time=DYNAMIC_FINAL_TIME,
-)
+# %% [markdown]
+# ## Establish gravity and run the frequency sweep
 
-model.process.add_step(gravity_analysis, "Establish gravity")
+# %%
+# --8<-- [start:analysis]
+gravity = model.analysis.gravity()
+dynamic = model.analysis.dynamic(final_time=DYNAMIC_FINAL_TIME)
+
+model.process.add_step(gravity, "Establish gravity")
 model.process.add_step(uniform_excitation, "Apply the base excitation")
-model.process.add_step(response_recorder, "Record the distributed response")
-model.process.add_step(model.actions.set_time(0.0), "Reset pseudo-time")
-model.process.add_step(dynamic_analysis, "Run the site-response analysis")
+model.process.add_step(response_recorder, "Record the soil response")
+model.process.add_step(dynamic, "Run the frequency sweep")
 # --8<-- [end:analysis]
 
 
 # %% [markdown]
-# ## Export the partitioned model
-#
-# Femora writes one partition-aware Tcl model. Launching an eight-partition
-# analysis requires the matching MPI-enabled OpenSees runtime.
+# ## Run and read the surface acceleration
 
 # %%
-# --8<-- [start:export]
-tcl_file = OUTPUT_DIR / "partitioned_layered_soil_domain.tcl"
-model.export_to_tcl(
-    filename=str(tcl_file.resolve()),
-    progress_callback=lambda *_: None,
-)
-
-core_ids = model.assembled_mesh.cell_data["Core"]
-print("\nPartitioned layered soil domain")
-print(f"  Nodes:       {model.assembled_mesh.n_points}")
-print(f"  Elements:    {model.assembled_mesh.n_cells}")
-print(f"  Core IDs:    {sorted(set(int(value) for value in core_ids))}")
-print(f"  Tcl model:   {tcl_file.resolve()}")
-
-if NUM_PARTITIONS == 0 and OPENSEES is not None:
-    runtime.run(tcl_file, executable=OPENSEES, cwd=OUTPUT_DIR.resolve())
-    print("  Solver:      completed")
-elif NUM_PARTITIONS > 1:
-    print("  Solver:      not launched (run with an MPI-enabled OpenSees runtime)")
+if export_tcl:
+    output = Path("example_outputs/partitioned_layered_soil_domain").resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    model.set_results_folder((output / "results").as_posix())
+    tcl_file = output / "partitioned_layered_soil_domain.tcl"
+    model.export_to_tcl(filename=str(tcl_file))
+    print(f"Exported {tcl_file}")
+    if ranks == 0 and os.environ.get("FEMORA_OPENSEES"):
+        runtime.run(tcl_file, executable=os.environ["FEMORA_OPENSEES"], cwd=output)
 else:
-    print("  Solver:      not run (set FEMORA_OPENSEES to run OpenSees)")
-# --8<-- [end:export]
+    # --8<-- [start:run]
+    results = model.run()
+    with results.open() as response:
+        surface = response.nearest_point((0, 0, 0), tolerance=1e-6)
+        time = response.times
+        acceleration = response.point_history("acceleration", surface, component="x")
+        corner = response.nearest_point((DOMAIN_WIDTH / 2, DOMAIN_WIDTH / 2, 0), tolerance=1e-6)
+        corner_acceleration = response.point_history("acceleration", corner, component="x")
+    print(f"Peak relative acceleration = {max(abs(acceleration)):.3f} m/s²")
+    # --8<-- [end:run]
 
 
 # %% [markdown]
-# ## Optional visualization
+# ## Compare the center and corner, then calculate amplification
+# The recorder gives motion relative to the base. Add the input acceleration
+# before dividing the surface spectrum by the base spectrum.
 
 # %%
-if PLOT_MODEL:
-    model.assembler.plot(show_edges=True, scalars="Core")
+if not export_tcl:
+    # --8<-- [start:transfer]
+    difference = np.max(np.abs(acceleration - corner_acceleration))
+    print(f"Maximum center-to-corner difference = {difference:.3e} m/s²")
+
+    base_time = np.loadtxt(motion_directory / "FrequencySweep.time")
+    base_motion = np.loadtxt(motion_directory / "FrequencySweep.acc") * GRAVITY
+    base = np.interp(time, base_time, base_motion)
+    absolute = acceleration + base
+
+    dt = np.mean(np.diff(time))
+    frequency = np.fft.rfftfreq(len(time), dt)
+    base_amplitude = np.abs(np.fft.rfft(base))
+    surface_amplitude = np.abs(np.fft.rfft(absolute))
+
+    # Exclude frequencies with very little input energy.
+    band = (frequency <= 22) & (base_amplitude > 0.001 * base_amplitude.max())
+    frequency = frequency[band]
+    amplification = surface_amplitude[band] / base_amplitude[band]
+    peak = np.argmax(amplification)
+    print(f"Peak amplification = {amplification[peak]:.2f} at {frequency[peak]:.3f} Hz")
+    # --8<-- [end:transfer]
+
+# %% [markdown]
+# ## Save a movie (optional)
+# Set WRITE_VIDEO to True to render the recorded displacements.
+
+# %%
+WRITE_VIDEO = False
+if not export_tcl and WRITE_VIDEO:
+    # --8<-- [start:movie]
+    with results.open() as response:
+        mesh = response.mesh()
+        elevation = mesh.cell_centers().points[:, 2]
+        mesh.cell_data["Soil"] = np.digitize(elevation, [-8.0, -2.0])
+        movie = response.deformation_renderer()
+        movie.deform_by("displacement", scale=15)
+        movie.color_by(
+            "Soil", location="cell", categories=True,
+            cmap=["#315c6d", "#c59652", "#b65f3a"], show_scalar_bar=False,
+        )
+        movie.style_mesh(show_edges=True, edge_color="#26363b")
+        movie.set_view(background="#f6f4ef")
+        frame_rate = 1.0 / (2 * np.mean(np.diff(response.times)))
+        movie.write(results.output_dir / "response.mp4", stride=2, frame_rate=frame_rate)
+    # --8<-- [end:movie]

@@ -49,13 +49,14 @@ export function meshPanel(camera, content) {
 
 // Each field supplies one category and color per mesh part, in rendering order.
 export function meshControls(camera, fields, apply) {
-  const {panel, mesh, drawAxes} = meshPanel(camera, `
-    <label class="field">Color by <select></select></label>
+  const names = Object.keys(fields);
+  const picker = names.length > 1 ? '<label class="field">Color by <select></select></label>' : '';
+  const {panel, mesh, drawAxes} = meshPanel(camera, `${picker}
     <div class="legend" role="group" aria-label="Highlight group"></div>`);
   const select = panel.querySelector('select');
   const legend = panel.querySelector('.legend');
-  for (const name of Object.keys(fields)) select.add(new Option(name, name));
-  const entries = () => fields[select.value];
+  for (const name of names) select?.add(new Option(name, name));
+  const entries = () => fields[select?.value ?? names[0]];
   let pinned = null;
   let current;
   function highlight(label) {
@@ -84,7 +85,7 @@ export function meshControls(camera, fields, apply) {
     }
     highlight(null);
   }
-  select.onchange = rebuild;
+  if (select) select.onchange = rebuild;
   mesh.onchange = () => highlight(pinned);
   return {rebuild, drawAxes, inspect(index) {
     const label = entries()[index]?.label ?? pinned;

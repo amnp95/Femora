@@ -1,74 +1,40 @@
-# =============================================================================
-# Femora: Fast Efficient Meta-modeling for OpenSees-based Resilience Analysis
-# Copyright 2026 Amin Pakzad and Pedro Arduino
-# Developed at the UW Geotechnical Lab
-# SPDX-License-Identifier: Apache-2.0
-# =============================================================================
+"""Publish the layered domain mesh and eight OpenSeesMP partitions."""
 
-"""Generate the interactive partition view for the 3D site-response example."""
-
-from __future__ import annotations
-
+import json
 import os
 from pathlib import Path
 import runpy
+import tempfile
+from unittest.mock import patch
 
 import numpy as np
-import pyvista as pv
-
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "examples" / "site_response" / "partitioned_layered_soil_domain.py"
-DESTINATION = (
-    ROOT
-    / "website"
-    / "docs"
-    / "assets"
-    / "examples"
-    / "partitioned-layered-soil-domain"
-    / "index.html"
-)
-CORE_COLORS = [
-    "#315c6d",
-    "#ca7049",
-    "#c9a34d",
-    "#59866f",
-    "#7e6d9c",
-    "#4f7fa8",
-    "#a85c68",
-    "#72854a",
-]
+SOURCE = ROOT / "examples/site_response/partitioned_layered_soil_domain.py"
+DESTINATION = ROOT / "website/docs/assets/examples/partitioned-layered-soil-domain"
 
 
-def main() -> None:
-    previous_executable = os.environ.pop("FEMORA_OPENSEES", None)
-    try:
-        namespace = runpy.run_path(str(SOURCE))
-    finally:
-        if previous_executable is not None:
-            os.environ["FEMORA_OPENSEES"] = previous_executable
+def main():
+    """Store the grid axes and one METIS partition number per brick."""
+    previous = Path.cwd()
+    with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, FEMORA_EXAMPLE_PARTITIONS="8"):
+        try:
+            os.chdir(work)
+            mesh = runpy.run_path(str(SOURCE))["model"].assembled_mesh
+        finally:
+            os.chdir(previous)
 
-    mesh = namespace["model"].assembled_mesh
-    core_ids = np.asarray(mesh.cell_data["Core"])
-    plotter = pv.Plotter(off_screen=True, window_size=(1050, 650))
-    for core_id in np.unique(core_ids):
-        plotter.add_mesh(
-            mesh.extract_cells(np.flatnonzero(core_ids == core_id)),
-            color=CORE_COLORS[int(core_id) % len(CORE_COLORS)],
-            show_edges=True,
-            edge_color="#26363b",
-            line_width=0.45,
-        )
-
-    plotter.add_axes(line_width=2, labels_off=False)
-    plotter.view_isometric()
-    plotter.enable_parallel_projection()
-    plotter.camera.zoom(1.12)
-    plotter.set_background("#f6f4ef")
-    DESTINATION.parent.mkdir(parents=True, exist_ok=True)
-    plotter.export_html(DESTINATION)
-    plotter.close()
-    print(f"Generated {DESTINATION.relative_to(ROOT)}")
+    axes = [np.unique(axis) for axis in mesh.points.T]
+    centers = mesh.cell_centers().points
+    # The viewer visits x first, then y and z.
+    order = np.lexsort(centers.T)
+    ranks = np.asarray(mesh.cell_data["Core"], dtype=int)[order]
+    assert len(ranks) == np.prod([len(axis) - 1 for axis in axes])
+    assert set(ranks) == set(range(8))
+    data = {key: axis.astype(float).round(6).tolist() for key, axis in zip("xyz", axes)}
+    data["partitions"] = ranks.tolist()
+    DESTINATION.mkdir(parents=True, exist_ok=True)
+    (DESTINATION / "mesh.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
 
 
 if __name__ == "__main__":

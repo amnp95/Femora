@@ -24,11 +24,11 @@
     {
       "slug": "partitioned-layered-soil-domain",
       "title": "Partitioned Layered Soil Domain",
-      "summary": "Expand the layered profile to a 3D domain and divide 2,500 bricks into eight connected METIS partitions.",
-      "preview": "../assets/examples/partitioned-layered-soil-domain/index.html",
-      "previewTitle": "Partitioned layered soil-domain preview",
+      "summary": "Run a frequency sweep through 2,500 soil elements and explore how the domain is divided for parallel analysis.",
+      "preview": "../assets/viewer/viewer.html?scene=../scenes/soil-domain.js&preview=1",
+      "previewTitle": "Layered soil domain colored by soil",
       "categories": ["Site Response", "Parallel Models"],
-      "tags": ["3D", "METIS", "8 partitions"],
+      "tags": ["3D", "Site response", "MPI"],
       "level": "Intermediate",
       "prerequisites": ["layered-elastic-soil-column"]
     },
