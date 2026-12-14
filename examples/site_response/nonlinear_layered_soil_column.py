@@ -141,8 +141,8 @@ for name, soil, thickness, size in LAYERS:
 # %%
 # --8<-- [start:assembly-and-constraints]
 layer_names = [layer[0] for layer in LAYERS]
-model.assembler.create_section(meshparts=layer_names, num_partitions=0, merge_points=True)
-model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
+model.assembler.create_section(meshparts=layer_names)
+model.assembler.assemble()
 model.constraint.mp.laminar_boundary(
     bounds=(-COLUMN_DEPTH + 0.1, 0.0), dofs=[1, 2, 3], direction=3,
 )

@@ -84,8 +84,8 @@ model.mass.meshpart.closest_point(
 
 # %%
 # --8<-- [start:assembly]
-model.assembler.create_section(["slow", "fast"], num_partitions=0, merge_points=True)
-model.assembler.assemble(merge_points=True)
+model.assembler.create_section(meshparts=["slow", "fast"])
+model.assembler.assemble()
 model.constraint.sp.fix_z(zCoordinate=0.0, dofs=[1, 1, 1, 1, 1, 1], tol=1e-9)
 # --8<-- [end:assembly]
 

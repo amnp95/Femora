@@ -53,11 +53,8 @@ building.build(
     material_density=material_density,
 )
 
-model.assembler.create_section(
-    meshparts=[building.name_prefix],
-    num_partitions=1,
-)
-model.assembler.assemble(merge_points=True)
+model.assembler.create_section(meshparts=[building.name_prefix])
+model.assembler.assemble()
 # --8<-- [end:assembly]
 
 # --8<-- [start:constraints]

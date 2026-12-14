@@ -40,8 +40,8 @@ model.meshpart.volume.uniform_rectangular_grid(
     y_min=-2, y_max=2, ny=8,
     z_min=-depth, z_max=0, nz=16,
 )
-model.assembler.create_section(meshparts=["soil"], num_partitions=0, merge_points=True)
-model.assembler.assemble(merge_points=True)
+model.assembler.create_section(meshparts=["soil"])
+model.assembler.assemble()
 # --8<-- [end:mesh]
 
 # %% [markdown]

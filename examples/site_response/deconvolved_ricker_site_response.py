@@ -89,8 +89,8 @@ for name, shear, weight, thickness, count in layers:
     bottom += thickness
 
 names = [layer[0] for layer in layers]
-model.assembler.create_section(meshparts=names, num_partitions=0, merge_points=True)
-model.assembler.assemble(merge_points=True)
+model.assembler.create_section(meshparts=names)
+model.assembler.assemble()
 model.constraint.mp.laminar_boundary(bounds=(-17.9, 0.0), dofs=[1, 2, 3], direction=3)
 model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1e-6)
 # --8<-- [end:mesh]

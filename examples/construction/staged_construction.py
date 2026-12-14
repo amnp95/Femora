@@ -43,8 +43,8 @@ for i in range(lift_count):
     )
     lifts.append(name)
 
-model.assembler.create_section(meshparts=lifts, num_partitions=0, merge_points=True)
-model.assembler.assemble(merge_points=True)
+model.assembler.create_section(meshparts=lifts)
+model.assembler.assemble()
 # --8<-- [end:mesh]
 
 # %% [markdown]

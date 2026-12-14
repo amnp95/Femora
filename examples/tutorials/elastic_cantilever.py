@@ -66,8 +66,8 @@ model.meshpart.line.single_line(
     x1=LENGTH, y1=0.0, z1=0.0,
     number_of_lines=4,
 )
-model.assembler.create_section(["cantilever"], num_partitions=0, merge_points=True)
-model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
+model.assembler.create_section(meshparts=["cantilever"])
+model.assembler.assemble()
 # --8<-- [end:mesh]
 
 

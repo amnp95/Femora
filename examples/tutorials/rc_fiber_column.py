@@ -68,8 +68,8 @@ model.meshpart.line.single_line(
     user_name="column", element=column, number_of_lines=3,
     x0=0.0, y0=0.0, z0=0.0, x1=0.0, y1=0.0, z1=height,
 )
-model.assembler.create_section(["column"], num_partitions=0, merge_points=True)
-model.assembler.assemble(merge_points=True)
+model.assembler.create_section(meshparts=["column"])
+model.assembler.assemble()
 model.constraint.sp.fix_z(zCoordinate=0.0, dofs=[1, 1, 1, 1, 1, 1], tol=1e-9)
 top = model.mask.nodes.near_point(point=(0.0, 0.0, height), radius=1e-9)
 # --8<-- [end:column]

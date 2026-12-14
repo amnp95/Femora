@@ -52,10 +52,8 @@ for i, width in enumerate(widths):
     )
     layers.append(name)
 
-model.assembler.create_section(
-    meshparts=["ground", *layers], num_partitions=0, merge_points=True,
-)
-model.assembler.assemble(merge_points=True)
+model.assembler.create_section(meshparts=["ground", *layers])
+model.assembler.assemble()
 # --8<-- [end:mesh]
 
 # %% [markdown]

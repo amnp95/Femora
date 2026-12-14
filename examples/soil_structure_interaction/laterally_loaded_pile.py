@@ -135,16 +135,11 @@ pile_soil_interface = model.interface.beam_solid_interface(
 
 model.assembler.create_section(
     meshparts=soil_part_names,
-    num_partitions=0,
-    merge_points=True,
+    num_partitions=0,  # Keep the following pile section on core 0.
     tolerance=5.0e-2,
 )
-model.assembler.create_section(
-    meshparts=["pile"],
-    num_partitions=0,
-    merge_points=False,
-)
-model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
+model.assembler.create_section(meshparts=["pile"], merge_points=False)
+model.assembler.assemble()
 
 model.constraint.sp.fix_macro_x_min(dofs=[1, 1, 1], tol=1.0e-6)
 model.constraint.sp.fix_macro_x_max(dofs=[1, 1, 1], tol=1.0e-6)

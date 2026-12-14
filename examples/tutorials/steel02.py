@@ -39,8 +39,8 @@ model.meshpart.line.single_line(
     x1=LENGTH, y1=0.0, z1=0.0,
     number_of_lines=1,
 )
-model.assembler.create_section(["specimen"], num_partitions=0)
-model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
+model.assembler.create_section(meshparts=["specimen"])
+model.assembler.assemble()
 model.constraint.sp.fix_x(xCoordinate=0.0, dofs=[1, 1, 1])
 model.constraint.sp.fix_x(xCoordinate=LENGTH, dofs=[0, 1, 1])
 tip = model.mask.nodes.near_point(point=(LENGTH, 0.0, 0.0), radius=1e-6)
