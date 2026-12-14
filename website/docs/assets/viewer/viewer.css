@@ -164,3 +164,11 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #287f91;outline-offs
 
 .drm-player {align-items:center; gap:10px}
 .drm-player output {width:7ch; text-align:left}
+
+.column-playback {display:grid; gap:6px; border-top:1px solid var(--rule); padding-top:10px}
+.column-playback div,.column-playback label {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px}
+.column-playback button {background:#246f7c; color:white; justify-content:center; width:5em; padding:5px}
+.column-playback button::before {display:none}
+.column-playback button:hover {background:#195a65}
+.column-playback input {width:100%; cursor:pointer}
+.column-playback output {font-variant-numeric:tabular-nums}

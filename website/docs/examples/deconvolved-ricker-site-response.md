@@ -5,185 +5,204 @@ icon: material/file-document-outline
 
 # Deconvolved Ricker-Wave Site Response
 
-This example starts from a desired surface acceleration and calculates the base
-motion required to reproduce it through an elastic layered soil profile.
+What motion at the base of an 18 m soil column will produce a **1 g
+Ricker pulse** at the surface? First work backward through the soil
+profile to find the base acceleration. Then apply that motion to the
+finite-element model and check what reaches the surface.
 
-<div class="tutorial-actions" markdown>
-[:simple-googlecolab: Open in Colab](https://colab.research.google.com/github/GeotechUW/Femora/blob/main/examples/site_response/deconvolved_ricker_site_response.ipynb){ .tutorial-action .tutorial-action--colab target="_blank" rel="noopener" }
-[:material-code-braces: View source](https://github.com/GeotechUW/Femora/blob/main/examples/site_response/deconvolved_ricker_site_response.py){ .tutorial-action .tutorial-action--source target="_blank" rel="noopener" }
-</div>
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js?v=3"></script>
 
-| | |
-|---|---|
-| **Application** | One-dimensional site response |
-| **Material behavior** | Layered linear elasticity |
-| **Input workflow** | Surface target deconvolved to base motion |
-| **Analysis** | Gravity followed by transient excitation |
-| **Output** | VTKHDF displacement, velocity, and acceleration |
-| **Execution** | Serial |
+## From the surface to the base
 
-## From A Surface Target To A Base Input
+The base starts moving before the surface. Its largest acceleration is
+**0.430 g**, about 0.08 s before the largest surface acceleration.
+The two pulses also have different shapes because the soil amplifies
+some frequencies more than others.
 
-A transfer function describes how a base motion is modified as it propagates
-through the soil profile. In the frequency domain,
+=== "Target and base motion"
 
-\[
-A_{surface}(f) = H(f) A_{base}(f).
-\]
+    <femora-plot src="../../assets/examples/deconvolved-ricker-site-response/results.json" name="input" decimals="2" size="wide" height="255">Target surface pulse and calculated base acceleration.</femora-plot>
 
-When the desired surface motion is known, deconvolution reverses that mapping:
+=== "Target spectrum"
 
-\[
-A_{base}(f) = \frac{A_{surface}(f)}{H(f)}.
-\]
+    <femora-plot src="../../assets/examples/deconvolved-ricker-site-response/results.json" name="spectrum" decimals="2" size="wide" height="255">The target pulse has its largest Fourier amplitude at 10 Hz.</femora-plot>
 
-The target in this example is a short Ricker pulse. Femora evaluates the
-layered-soil transfer function, performs the inverse operation, and adds the
-quiet lead-in and tail required for a stable time-domain base history.
+The transfer function $H(f)$ describes how the soil changes the amplitude
+and phase of each frequency. **Deconvolution** divides the target spectrum
+by this transfer function to find the base motion.
 
-<div class="femora-result-figure" markdown>
-![Ricker surface pulse and its frequency content](../assets/examples/deconvolved-ricker-site-response/ricker-wavelet-spectrum.png)
-</div>
+$$
+A_{\mathrm{base}}(f) = \frac{A_{\mathrm{surface}}(f)}{H(f)}
+$$
 
-!!! note "Deconvolution is preprocessing"
-    The target surface motion is not applied directly to the finite-element
-    model. It defines the response to reproduce. The calculated base motion is
-    the actual uniform-excitation input.
+## Soil profile
 
-## Model
+The [layered elastic column](layered-elastic-soil-column.md) has 10 m of
+dense Ottawa sand at the base, 6 m of loose Ottawa sand in the middle and
+2 m of dense Monterey sand at the surface. Here we use the same profile
+with 25 standard brick elements.
 
 <div class="femora-embed">
-  <iframe
-    src="../../assets/examples/deconvolved-ricker-site-response/index.html"
-    title="Interactive deconvolved Ricker-wave soil-column mesh"
-    loading="lazy"
-  ></iframe>
+  <iframe src="../../assets/viewer/viewer.html?scene=../scenes/soil-column.js&amp;variant=elastic&amp;motion=ricker"
+          title="Horizontal motion of the soil column during the Ricker pulse"
+          style="height:490px" loading="lazy"></iframe>
 </div>
 
-The finite-element model uses the same $1\text{ m} \times 1\text{ m}$,
-$18\text{ m}$-deep layered profile as the elastic-column example. This keeps
-the focus on the input-motion workflow rather than introducing a second soil
-model at the same time.
+Press **Play** to follow the pulse. The mesh shows horizontal displacement
+relative to the base. Set **Deformation** to **0×** to see the original
+column. The largest relative displacement is about 4.3 mm.
 
-## Worked Workflow
+## Build the model
 
-=== "1. Deconvolve the motion"
+=== "1. Soil and damping"
 
-    Load the prescribed surface pulse, define the analytical soil and rock
-    profile, and calculate the corresponding base motion.
-
-    ```python
-    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:deconvolution"
-    ```
-
-=== "2. Build the model"
-
-    The layer table creates the materials, brick elements, and mesh parts.
+    Use metres, kilonewtons, tonnes and seconds. Define the soil properties
+    once for both calculations. Split the dense Ottawa sand into three
+    mesh parts to vary the element height. Set Rayleigh damping to 3% at
+    2.76 and 13.84 Hz.
 
     ```python
-    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:model-and-mesh"
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:soil"
     ```
 
-=== "3. Apply the base motion"
+=== "2. Deconvolution"
 
-    Assembly forms the column, constraints enforce laminar behavior, and the
-    generated base history becomes a uniform x-direction excitation.
+    Read the target pulse from `examples/inputs/motions`. If you keep the
+    two Ricker files elsewhere, set `FEMORA_MOTIONS_DIR` to their folder.
+
+    The transfer function reads the layers from the surface down. Calculate
+    $V_s=\sqrt{G/\rho}$ for each layer and convert the density to kg/m³
+    for the transfer function. Keep the aligned target returned by
+    `deconvolve` so both records use the same time origin.
 
     ```python
-    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:assembly-loading-and-output"
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:motion"
     ```
 
-=== "4. Run the analysis"
+=== "3. Mesh and constraints"
 
-    Femora establishes gravity, resets pseudo-time, and runs the transient
-    Ricker-wave response.
+    Build the 1 m × 1 m column from the base up. Tie the nodes at each
+    elevation so each horizontal slice moves together. Fix the base.
 
     ```python
-    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:analysis-and-process"
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:mesh"
     ```
 
-## Results And Post-Processing
+=== "4. Loading"
 
-=== "Post-processing code"
-
-    Run the maintained companion after OpenSees completes:
-
-    ```powershell
-    python examples/site_response/deconvolved_ricker_site_response_postprocess.py
-    ```
-
-    Femora's results API extracts the relative surface acceleration. The
-    post-processor adds the imposed base acceleration to recover the absolute
-    surface motion before comparing it with the target.
+    Apply the calculated base motion in the $x$ direction. The factor
+    `g` converts the acceleration from units of g to m/s².
 
     ```python
-    --8<-- "examples/site_response/deconvolved_ricker_site_response_postprocess.py:post-processing-workflow"
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:loading"
     ```
 
-    ??? example "Complete post-processing source"
-        ```python
-        --8<-- "examples/site_response/deconvolved_ricker_site_response_postprocess.py"
-        ```
+=== "5. Recorder"
 
-=== "Surface response"
+    Record acceleration, displacement and velocity every 0.001 s.
 
-    The numerical absolute surface acceleration closely follows the prescribed
-    Ricker pulse. The deconvolved base motion is also shown to make the complete
-    inverse-and-forward workflow visible.
+    ```python
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:recorder"
+    ```
 
-    <div class="femora-result-figure" markdown>
-    ![Target, deconvolved base, and numerical surface motions](../assets/examples/deconvolved-ricker-site-response/surface-time-histories.png)
-    </div>
+=== "6. Analysis and run"
 
-=== "Transfer function"
+    Establish gravity before applying the base motion. Run for 5 s to
+    include the free vibration after the pulse.
 
-    The numerical surface-to-base amplification reproduces the analytical
-    layered-profile transfer function over the frequency range excited by the
-    Ricker pulse.
+    ```python
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:analysis"
+    ```
 
-    <div class="femora-result-figure" markdown>
-    ![Numerical and analytical transfer-function comparison](../assets/examples/deconvolved-ricker-site-response/transfer-function-comparison.png)
-    </div>
+## Results
 
-=== "Deformed response"
+Uniform excitation gives acceleration **relative to the base**. Divide
+the recorded acceleration by 9.81 and add the base acceleration in g
+to recover the absolute surface motion.
 
-    The optional animation uses the same VTKHDF response to show amplified
-    horizontal deformation through the three physical soil strata.
-
-    <div class="femora-video">
-      <video controls preload="metadata">
-        <source src="../../assets/examples/deconvolved-ricker-site-response/response.mp4" type="video/mp4">
-        Your browser does not support embedded MP4 video.
-      </video>
-    </div>
-
-!!! info "Result provenance"
-    These reference figures and the animation were produced by the validated
-    legacy Example 4 benchmark. The migrated example preserves its profile,
-    deconvolution input, integration parameters, and output quantities. Running
-    the maintained source regenerates the same result types through the current
-    Femora APIs.
-
-## Run The Example
-
-Use **Open in Colab** to execute preprocessing, model construction, OpenSees,
-and static post-processing in sequence. Locally, export the model with:
-
-```powershell
-python examples/site_response/deconvolved_ricker_site_response.py
+```python
+--8<-- "examples/site_response/deconvolved_ricker_site_response.py:results"
 ```
 
-To execute OpenSees as well:
+=== "Surface acceleration"
 
-```powershell
-$env:FEMORA_OPENSEES = "D:\path\to\OpenSees.exe"
-python examples/site_response/deconvolved_ricker_site_response.py
+    <femora-plot src="../../assets/examples/deconvolved-ricker-site-response/results.json" name="response" decimals="2" size="wide" height="265">Computed and target surface acceleration during the pulse.</femora-plot>
+
+    The computed surface peak is **1.000 g**. The peaks agree closely,
+    but the curves differ slightly on either side. Over the full aligned
+    target record, the RMS difference is **3.93%** of the target RMS.
+
+=== "Amplification"
+
+    <femora-plot src="../../assets/examples/deconvolved-ricker-site-response/results.json" name="transfer" decimals="2" size="wide" height="265">Surface-to-base Fourier amplitude ratio and analytical transfer function.</femora-plot>
+
+    Divide the surface Fourier amplitude by the base amplitude. Both
+    curves peak at **3.53 Hz**, where the soil amplifies the base motion
+    by a factor of **26.75**. The target pulse has its largest amplitude
+    at 10 Hz.
+
+    The 5 s record gives FFT samples 0.2 Hz apart. Zero-padding both
+    records samples the same spectra every 0.01 Hz, revealing the peak
+    between the original samples. The analytical curve uses the same grid.
+
+<details class="example" id="comparison" markdown="1">
+<summary>Compare with OpenSees</summary>
+
+Replace `results = model.run()` and the remaining Python code with the export.
+
+```python
+model.export_to_tcl("ricker.tcl")
 ```
 
-The default output directory contains the generated base and aligned target
-motions, exported Tcl model, solver results, and post-processing products.
+Run OpenSees with VTKHDF support in the same directory.
 
-??? example "Complete source"
+```bash
+OpenSees ricker.tcl
+```
+
+<femora-plot src="../../assets/examples/deconvolved-ricker-site-response/results.json" name="comparison" decimals="2" size="wide" height="250">Absolute surface acceleration from Femora and OpenSees.</femora-plot>
+
+The curves overlap. Over all 5,000 samples the largest difference
+between the solvers is about $1.2\times10^{-10}$ g.
+
+<femora-plot src="../../assets/examples/deconvolved-ricker-site-response/results.json" name="difference" decimals="2" size="wide" height="215">Difference between the two computed surface accelerations during the pulse.</femora-plot>
+
+</details>
+
+<script defer src="../../javascripts/comparison.js"></script>
+
+??? example "Save the plots and movie"
+    Set `WRITE_PLOTS` or `WRITE_MOVIE` to `True` to save the files in
+    `results.output_dir`. The movie shows the same time window as the
+    interactive viewer with horizontal motion magnified 150 times.
+
     ```python
-    --8<-- "examples/site_response/deconvolved_ricker_site_response.py"
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:plots"
+
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:movie"
     ```
+
+??? example "View the complete Python script"
+    ```python
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:soil"
+
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:motion"
+
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:mesh"
+
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:loading"
+
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:recorder"
+
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:analysis"
+
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:results"
+
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:plots"
+
+    --8<-- "examples/site_response/deconvolved_ricker_site_response.py:movie"
+    ```
+
+**Try it yourself.** Change the damping ratio from `0.03` to `0.05`
+and rerun both calculations. How does the required base pulse change?

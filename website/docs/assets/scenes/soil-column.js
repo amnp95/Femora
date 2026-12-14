@@ -115,6 +115,10 @@ export async function createScene(root) {
     for (const cell of cells) cell.children[0].visible = edgesVisible;
     render();
   });
+  if (params.get('motion') === 'ricker') {
+    const {attachMotion} = await import('./ricker-motion.js');
+    await attachMotion(cells, render);
+  }
   const ray = new THREE.Raycaster();
   function inspect(event) {
     if (event.buttons) return;

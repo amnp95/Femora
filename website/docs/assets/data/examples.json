@@ -36,7 +36,7 @@
       "slug": "deconvolved-ricker-site-response",
       "title": "Deconvolved Ricker-Wave Site Response",
       "summary": "Calculate a base motion from a prescribed surface pulse, then verify it with a layered finite-element model.",
-      "preview": "../assets/examples/deconvolved-ricker-site-response/index.html",
+      "preview": "../assets/viewer/viewer.html?scene=../scenes/soil-column.js&variant=elastic&preview=1",
       "previewTitle": "Deconvolved Ricker-wave site-response preview",
       "categories": ["Site Response", "Wave Propagation"],
       "tags": ["Deconvolution", "Ricker wave", "Transient"],
