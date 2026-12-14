@@ -93,17 +93,41 @@ python examples/site_response/nonlinear_layered_soil_column.py
 
 ## Results
 
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js"></script>
+
 === "1. Surface acceleration"
 
-    Uniform excitation gives acceleration relative to the base. The peak magnitude is **9.224 m/s²** in this run. The plot keeps the high and low values in short windows. The peak comes from the full history.
+    Uniform excitation gives acceleration relative to the base. The peak magnitude is **9.224 m/s²**.
 
     ```python
     --8<-- "examples/site_response/nonlinear_layered_soil_column.py:surface"
     ```
 
-    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/results.json" name="surface" size="full" height="240">Relative horizontal acceleration at the surface during the 20 s sweep.</femora-plot>
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/results.json" name="surface" decimals="2" size="full" height="240">Relative horizontal acceleration at the surface during the 20 s sweep.</femora-plot>
 
-=== "2. Stress–strain loops"
+=== "2. Amplification"
+
+    The recorder gives acceleration relative to the base. Add the base
+    motion to get absolute surface acceleration. Then divide its Fourier
+    amplitude by the base amplitude at each frequency.
+
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/results.json" name="amplification" size="standard" decimals="2">Surface-to-base amplitude ratio from 0.5 to 11 Hz.</femora-plot>
+
+    The largest ratio in the plotted band is **3.17 at 9.95 Hz**.
+    The sand changes stiffness as it yields, so the ratio describes this
+    particular sweep. A stronger input can change both the peak and its
+    frequency.
+
+    ??? example "Calculate the amplitude ratio"
+        The explicit time step can change during shaking. Interpolate both
+        histories onto a uniform time grid before taking the Fourier transforms.
+
+        ```python
+        --8<-- "examples/site_response/nonlinear_layered_soil_column.py:amplification"
+        ```
+
+=== "3. Stress–strain loops"
 
     Choose the element centered 5.25 m below the surface in loose Ottawa sand. Pair the shear stress and strain at each recorded time, keeping the samples in time order.
 
@@ -111,66 +135,50 @@ python examples/site_response/nonlinear_layered_soil_column.py
     --8<-- "examples/site_response/nonlinear_layered_soil_column.py:loop"
     ```
 
-    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/results.json" name="loop" size="standard">Shear stress versus shear strain in loose Ottawa sand at 5.25 m depth.</femora-plot>
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/results.json" name="loop" decimals="2" size="standard">Shear stress versus shear strain in loose Ottawa sand at 5.25 m depth.</femora-plot>
 
     The peak shear strain magnitude reaches **0.4963%**. The unloading
     path separates from the loading path. The area enclosed by a closed
     loop gives the energy dissipated per unit volume during that cycle.
 
-??? example "Run the same model with OpenSees"
-    Export the model from Python.
-
-    ```python
-    model.export_to_tcl("column.tcl")
-    ```
-
-    In the same directory, run OpenSees with VTKHDF support.
-
-    ```bash
-    OpenSees column.tcl
-    ```
-
 <details class="example" id="comparison" markdown="1">
-<summary>Compare Femora and OpenSees</summary>
+<summary>Run with OpenSees and compare results</summary>
 
-The published TACC runs compare relative surface acceleration and the two
-components of the shear loop at 5.25 m. Each entry is the largest absolute
-difference on a common 0.002 s grid divided by the peak magnitude of the
-corresponding OpenSees history.
+Keep the mesh, materials and process steps. Replace `results = model.run()`
+and the results code with the Tcl export.
 
-| Comparison, OpenSees against FemoraX | Surface acceleration | Loose sand $\tau_{zx}$ | Loose sand $\gamma_{zx}$ |
-|---|---|---|---|
-| Same procedure | $6.3 \times 10^{-4}$ | $2.8 \times 10^{-4}$ | $9.4 \times 10^{-5}$ |
-| Implicit purpose stage | $2.3 \times 10^{-3}$ | $8.2 \times 10^{-4}$ | $1.5 \times 10^{-4}$ |
-| Own defaults | $1.5 \times 10^{-2}$ | $5.7 \times 10^{-3}$ | $1.5 \times 10^{-3}$ |
+```python
+model.export_to_tcl("column.tcl")
+```
 
-**Same procedure.** Both solvers use Newmark ($\gamma=1/2$, $\beta=1/4$),
-Newton iterations and an energy increment tolerance of $10^{-8}$ at
-0.001 s steps. The automated check allows $2 \times 10^{-3}$ for each response.
+Run OpenSees with VTKHDF support from the folder containing the Tcl file.
 
-![Surface acceleration with the same procedure](../assets/verification/nonlinear-soil-column-acceleration-same-procedure.png)
+```bash
+OpenSees column.tcl
+```
 
-![Stress-strain loops of the loose sand with the same procedure](../assets/verification/nonlinear-soil-column-loop-same-procedure.png)
+Femora uses explicit time integration. The exported Tcl uses Newmark
+integration with a 0.001 s step. Both analyses switch the sand to its
+plastic response during gravity.
 
-**Implicit purpose stage.** With `scheme="implicit", dt=0.001`, the solvers
-use different convergence tests. OpenSees checks the energy increment.
-FemoraX checks the unbalanced force and subdivided 7 of 20,000 steps in
-the published run.
+=== "Surface acceleration"
 
-**Own defaults.** This is the procedure used in the example. OpenSees uses
-implicit integration at 0.001 s. Femora uses explicit integration with a
-stable step that shortened from 0.00070 s to 0.00058 s as confinement increased.
+    Compare the reversals between 6 and 7 s. The curves nearly overlap
+    even though the solvers take different time steps.
 
-![Surface acceleration with each program's default](../assets/verification/nonlinear-soil-column-acceleration-own-defaults.png)
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/comparison.json" name="motion" size="wide" height="255" decimals="2">Relative surface acceleration between 6 and 7 seconds.</femora-plot>
 
-Before yielding at about 2 s, the published runs agreed within $10^{-14}$
-in acceleration and within $2 \times 10^{-9}$ in gravity stresses.
-After yielding, the response is sensitive to when Newton iterations stop.
-Changing the FemoraX energy tolerance from $10^{-8}$ to $10^{-10}$
-changed the acceleration by $1.3 \times 10^{-3}$ of the peak, more than
-the difference between solvers using the same procedure.
+=== "Amplification"
 
-[View the comparison script](../assets/verification/nonlinear_layered_soil_column.py.txt).
+    Both curves use the full 20 s record and the same input motion.
+
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/comparison.json" name="spectra" size="standard" decimals="2">Surface-to-base amplitude ratios from Femora and OpenSees.</femora-plot>
+
+=== "Stress–strain loops"
+
+    Follow the loose sand at 5.25 m depth over the same second of shaking.
+
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/comparison.json" name="loops" size="standard" decimals="2">Shear stress and strain between 6 and 7 seconds.</femora-plot>
 
 </details>
 
@@ -186,5 +194,10 @@ the difference between solvers using the same procedure.
     --8<-- "examples/site_response/nonlinear_layered_soil_column.py:steps"
     --8<-- "examples/site_response/nonlinear_layered_soil_column.py:run"
     --8<-- "examples/site_response/nonlinear_layered_soil_column.py:surface"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:amplification"
     --8<-- "examples/site_response/nonlinear_layered_soil_column.py:loop"
     ```
+
+
+**Try it yourself.** Set `motion_factor = 0.5 * GRAVITY` in step 4 and run
+the model again. How does halving the input change the width of the shear loops?

@@ -13,10 +13,9 @@
 
 # %%
 # --8<-- [start:configuration]
-from pathlib import Path
-
 import femora as fm
 import numpy as np
+from femora.utils.paths import motions_dir
 
 COLUMN_WIDTH = 1.0
 COLUMN_DEPTH = 18.0
@@ -154,16 +153,12 @@ model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1e-6)
 
 # %%
 # --8<-- [start:loading]
-# The script and notebook use the same input files in examples/inputs.
-folder = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
-motion = folder.parent / "inputs" / "motions"
-if not motion.is_dir():  # Notebook launched from the repository root
-    motion = folder / "examples" / "inputs" / "motions"
-
+motion = motions_dir()
+motion_factor = GRAVITY
 sweep = model.time_series.path(
     filePath=(motion / "FrequencySweep.acc").as_posix(),
     fileTime=(motion / "FrequencySweep.time").as_posix(),
-    factor=GRAVITY,
+    factor=motion_factor,
 )
 excitation = model.pattern.uniform_excitation(dof=1, time_series=sweep)
 # --8<-- [end:loading]
@@ -184,14 +179,17 @@ recorder = model.recorder.vtkhdf(
 
 # %%
 # --8<-- [start:steps]
-model.process.add_step(model.analysis.gravity(tolerance=1e-9), "Establish gravity and activate plasticity")
+gravity = model.analysis.gravity(tolerance=1e-9)
+dynamic = model.analysis.dynamic(final_time=FINAL_TIME)
+
+model.process.add_step(gravity, "Establish gravity and activate plasticity")
 model.process.add_step(excitation, "Apply the base sweep")
 model.process.add_step(recorder, "Record acceleration, stress and strain")
 # --8<-- [end:steps]
 
 if __name__ == "__main__":
     # --8<-- [start:run]
-    model.process.add_step(model.analysis.dynamic(final_time=FINAL_TIME), "Shake the column")
+    model.process.add_step(dynamic, "Shake the column")
     results = model.run()
     # --8<-- [end:run]
 
@@ -207,6 +205,26 @@ if __name__ == "__main__":
         relative = np.asarray(response.point_history("acceleration", top, component="x"))
     print(f"Peak relative surface acceleration = {np.max(np.abs(relative)):.3f} m/s²")
     # --8<-- [end:surface]
+
+    # --8<-- [start:amplification]
+    # Sample both signals on the same uniform clock before taking the FFT.
+    time = np.arange(RECORDER_DT, FINAL_TIME, RECORDER_DT)
+    input_time = np.loadtxt(motion / "FrequencySweep.time")
+    input_acceleration = np.loadtxt(motion / "FrequencySweep.acc") * motion_factor
+    base = np.interp(time, input_time, input_acceleration)
+    surface = base + np.interp(time, times, relative)
+
+    frequency = np.fft.rfftfreq(len(time), RECORDER_DT)
+    base_amplitude = np.abs(np.fft.rfft(base))
+    surface_amplitude = np.abs(np.fft.rfft(surface))
+
+    # The first 20 seconds of shaking cover the lower part of the sweep.
+    band = (frequency >= 0.5) & (frequency <= 11.0)
+    amplification = surface_amplitude[band] / base_amplitude[band]
+    frequency = frequency[band]
+    peak = np.argmax(amplification)
+    print(f"Peak amplification = {amplification[peak]:.2f} at {frequency[peak]:.2f} Hz")
+    # --8<-- [end:amplification]
 
     # --8<-- [start:loop]
     with results["column"].open() as response:

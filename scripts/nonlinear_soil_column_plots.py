@@ -1,6 +1,10 @@
-"""Publish reduced histories for the nonlinear layered column."""
+"""Publish column histories. Set FEMORA_OPENSEES to refresh the comparison too."""
 
+import os
 from pathlib import Path
+import subprocess
+
+import femora as fm
 
 import numpy as np
 
@@ -55,13 +59,76 @@ def plot_data(case):
     np.testing.assert_allclose(case["centers"][case["cell"], 2], -5.25)
     np.testing.assert_allclose(np.max(np.abs(case["relative"])), 9.224, atol=0.005)
     np.testing.assert_allclose(np.max(np.abs(case["strain_percent"])), 0.4963, atol=0.0005)
-    return {
+    plots = {
+        "amplification": {
+            "x": "Frequency (Hz)", "y": "Surface / base amplitude",
+            "series": [spectrum("Femora", case["frequency"], case["amplification"])],
+        },
         "surface": history(time, case["relative"], "Time (s)", "Relative acceleration (m/s²)",
                            [0, 5, 10, 15, 20], [-10, -5, 0, 5, 10]),
         "loop": history(case["strain_percent"], case["stress"], "Shear strain (%)",
                         "Shear stress (kPa)", [-0.5, -0.3, -0.1, 0, 0.1, 0.3], [-60, -30, 0, 30, 60]),
     }
 
+    if os.environ.get("FEMORA_OPENSEES"):
+        case["model"].export_to_tcl("column.tcl")
+        subprocess.run([os.environ["FEMORA_OPENSEES"], "column.tcl"], check=True)
+        plots.update(comparison(case))
+    return plots
+
+
+def spectrum(label, frequency, ratio):
+    """Keep every frequency bin in the excited band."""
+    if not np.isfinite(ratio).all():
+        raise ValueError("Non-finite spectral ratio")
+    return dict(label=label, kind="line", points=np.column_stack((frequency, ratio)).round(5).tolist())
+
+
+def comparison(case):
+    """Overlay the two default analyses using the same sample times for spectra."""
+    with fm.results.open("column0.vtkhdf") as response:
+        top = response.nearest_point((0, 0, 0), tolerance=1e-6)
+        times = response.times
+        relative = response.point_history("acceleration", top, component="x")
+        depths = response.mesh().cell_centers().points[:, 2]
+        cell = int(np.argmin(abs(depths + 5.25)))
+        np.testing.assert_allclose(depths[cell], -5.25)
+        strain = 100 * response.cell_history("strain3D6", cell)[:, 5]
+        stress = response.cell_history("stress3D6", cell)[:, 5]
+
+    grid = case["time"]
+    if times[0] > grid[0] or times[-1] < grid[-1] or not np.all(np.diff(times) > 0):
+        raise ValueError("Incomplete OpenSees history")
+    absolute = case["base"] + np.interp(grid, times, relative)
+    ratio = np.abs(np.fft.rfft(absolute))[case["band"]] / case["base_amplitude"][case["band"]]
+    window = (grid >= 6) & (grid <= 7)
+    accel = np.interp(grid, case["times"], case["relative"])
+    other = np.interp(grid, times, relative)
+    print("OpenSees peaks", max(abs(relative)), max(abs(strain)), max(ratio))
+    print("Acceleration difference / OpenSees peak", max(abs(accel - other)) / max(abs(other)))
+
+    def line(label, x, y):
+        return dict(label=label, kind="line", points=np.column_stack((x, y)).round(5).tolist())
+
+    # Zoom in on a single second so individual reversals are visible.
+    fm_window = (case["times"] >= 6) & (case["times"] <= 7)
+    os_window = (times >= 6) & (times <= 7)
+    return {
+        "motion": dict(x="Time (s)", y="Relative acceleration (m/s²)", series=[
+            line("Femora", grid[window], accel[window]),
+            line("OpenSees", grid[window], other[window]),
+        ]),
+        "spectra": dict(x="Frequency (Hz)", y="Surface / base amplitude", series=[
+            spectrum("Femora", case["frequency"], case["amplification"]),
+            spectrum("OpenSees", case["frequency"], ratio),
+        ]),
+        "loops": dict(x="Shear strain (%)", y="Shear stress (kPa)", series=[
+            line("Femora", case["strain_percent"][fm_window], case["stress"][fm_window]),
+            line("OpenSees", strain[os_window], stress[os_window]),
+        ]),
+    }
+
 
 if __name__ == "__main__":
-    publish(SOURCE, DATA, plot_data)
+    extra = {"comparison.json": ["motion", "spectra", "loops"]} if os.environ.get("FEMORA_OPENSEES") else None
+    publish(SOURCE, DATA, plot_data, extra_files=extra)
