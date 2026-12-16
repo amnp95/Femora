@@ -202,12 +202,11 @@ nodes, one process a node, `femorax run --distributed` (each process reads,
 cuts and numbers its own part of the model). Weak scaling keeps the elements
 per node fixed (10 million on a `gh` node, 25 million on a `gg` node), so the
 ideal is a flat line; strong scaling runs one box of 500 million elements on
-more nodes, so the ideal halves the step with twice the nodes. The raw
-measurements, each job's energy from Slurm included, are in
-[`performance-vista-scaling.csv`](../assets/verification/performance-vista-scaling.csv).
-*Interim: the `gh` strong-scaling runs (500 million elements on 50 and 64
-nodes), the `gh` weak point at 32 nodes and `stdBrick` on 64 `gh` nodes are
-still to come.*
+more nodes, so the ideal halves the step with twice the nodes. Every run is
+the whole analysis: gravity at rest, the switch to plastic, then shaking that
+yields every element. The raw measurements are in
+[`performance-vista-scaling.csv`](../assets/verification/performance-vista-scaling.csv)
+(17 jobs, 143 node-hours).
 
 ![Weak scaling on gh and gg nodes, and strong scaling of 500 million elements](../assets/verification/performance-vista-scaling.png)
 
@@ -218,25 +217,64 @@ still to come.*
 | weak | gh | 4 | 39,942,400 | 242.1 | 0.96 | 0.30 |
 | weak | gh | 8 | 79,923,600 | 243.1 | 0.95 | 0.61 |
 | weak | gh | 16 | 160,022,500 | 248.0 | 0.94 | 1.23 |
+| weak | gh | 32 | 320,052,100 | 248.4 | 0.93 | 2.47 |
 | weak | gg | 1 | 25,000,000 | 567.5 | 1.00 | 0.18 |
 | weak | gg | 2 | 49,984,900 | 623.5 | 0.91 | 0.39 |
 | weak | gg | 4 | 100,000,000 | 557.8 | 1.02 | 0.69 |
 | weak | gg | 8 | 199,939,600 | 630.3 | 0.90 | 1.57 |
 | weak | gg | 16 | 400,000,000 | 586.3 | 0.97 | 2.92 |
+| strong | gh | 50 | 499,969,600 | 250.3 | the base | 3.89 |
+| strong | gh | 64 | 499,969,600 | 194.5 | 1.29 for 1.28 x the nodes | 3.87 |
 | strong | gg | 20 | 499,969,600 | 703.0 | the base | 4.37 |
 | strong | gg | 32 | 499,969,600 | 410.7 | 1.71 for 1.60 x the nodes | 4.09 |
+| stdBrick | gh | 64 | 127,916,100 | 83.1 |  | 1.66 |
 | stdBrick | gg | 32 | 160,022,500 | 616.8 |  | 6.14 |
 
-What the measurements show so far:
+The largest runs, from the start of the program to its end:
 
-- **Weak scaling holds.** From 1 to 16 nodes, a model 16 times larger takes a
-  step within 7 % of one node's time on the H200s (efficiency 0.94) and
-  within 11 % on the Grace nodes (0.97 at 16 nodes; the `gg` runs scatter by
-  about 6 % from job to job, the 2-node run slower in gravity and shaking
-  alike with a balanced cut).
-- **Half a billion fully plastic elements** ran on 32 `gg` nodes in 32
-  minutes (gravity, the switch to plastic and 1 s of shaking), 99 GB of
-  memory a node, and on 20 nodes in 47 minutes.
-- **A `gg` node and a `gh` node do about the same work** on this model: about
-  23 ms a step per million elements (a `gg` node holds 2.5 times the
-  elements of an H200).
+| Run | Nodes | Elements a node | Memory a node (GB) | Gravity (s) | Shaking step (ms) | Whole run (min) | Job node-hours |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| SSPbrick, gh | 64 | 7.8 million | 49 | 289 | 194.5 | 11.9 | 14.3 |
+| SSPbrick, gh | 50 | 10.0 million | 63 | 415 | 250.3 | 16.1 | 15.0 |
+| SSPbrick, gg | 32 | 15.6 million | 99 | 1,114 | 410.7 | 32.0 | 18.5 |
+| SSPbrick, gg | 20 | 25.0 million | 158 | 1,506 | 703.0 | 47.3 | 17.0 |
+| stdBrick, gh | 64 | 2.0 million | 68 | 198 | 83.1 | 5.1 | 6.1 |
+| stdBrick, gg | 32 | 5.0 million | 171 | 1,892 | 616.8 | 52.9 | 28.7 |
+
+What the measurements show:
+
+- **Weak scaling holds.** A model 32 times larger takes a step 7 % longer on
+  32 H200s than one model on one (efficiency 0.93 at 320 million elements);
+  on the Grace nodes the efficiency is 0.97 at 16 nodes (400 million), with
+  a scatter of up to 13 % from job to job (the 2- and 8-node runs slower in
+  gravity and shaking alike, with balanced cuts).
+- **Strong scaling of half a billion elements is ideal.** From 50 to 64 `gh`
+  nodes the step falls 1.29 times for 1.28 times the nodes. From 20 to 32 `gg`
+  nodes it falls 1.71 times for 1.60 times the nodes: the 20-node run was
+  12 to 24 % slower per step than the weak runs with the same 25 million elements a
+  node, with border sizes like theirs (at most 212,000 border nodes a piece,
+  202,000 on 16 nodes), so its own nodes, not the cut, are the likely cause.
+- **Half a billion fully plastic elements in 12 minutes.** On 64 H200s the
+  whole run (setup, gravity, the switch to plastic and 1 s of shaking) took
+  11.9 minutes; on 32 Grace nodes 32 minutes. The 64 H200s update 2.6 billion
+  plastic elements a second.
+- **GPU against CPU, SSPbrick: the same cost per node, twice the speed per
+  job.** A `gh` node and a `gg` node do about the same work per step (24.8
+  and 23.5 ms per million elements at the largest weak sizes), so the 500-million
+  box costs about the same node-hours per simulated second (3.9 on 50 or 64
+  `gh` nodes, 4.1 on 32 `gg` nodes); a `gg` node holds 2.5 times the
+  elements, an H200 job finishes in less time on more nodes.
+- **GPU against CPU, stdBrick: the GPU three times cheaper.** The fully
+  integrated brick (8 Gauss points, about 34 KB of state an element) does
+  more arithmetic per byte, which favours the GPU: 13 node-hours per
+  simulated second per billion elements on `gh` nodes against 38 on `gg`
+  nodes. The largest stdBrick models one job holds with the geometry cache
+  kept are 2 million elements per H200 (128 million on 64 nodes: 5 minutes)
+  and 5 million per `gg` node (160 million on 32 nodes: 53 minutes); the
+  estimates of 200 and 250 million before the jobs assumed 27 KB per element.
+- **OpenSees and OpenSeesMP** were measured on one node (above): their
+  gravity, a direct solve on one process, took 24 minutes at 102,400
+  elements, so they were not run at these sizes.
+- **Energy:** each job's energy from Slurm's accounting is in the CSV
+  (`energy_mj`); the power it gives per node scatters from 310 to 570 W
+  between similar jobs, so it is not compared here.
