@@ -13,6 +13,14 @@ EXAMPLES = Path(__file__).resolve().parents[2] / "examples/buildings"
 @pytest.mark.parametrize("analysis_type", ["pushover", "earthquake"])
 @pytest.mark.parametrize("nonlinear", [False, True])
 def test_simple_frame_exports_and_postprocesses(tmp_path, monkeypatch, analysis_type, nonlinear):
+    if analysis_type == "earthquake":
+        # The earthquake case asks FemoraX for the building's modes (its Rayleigh damping).
+        from femora.io.run_model import _executable
+        from femora.runtime import RuntimeSetupError
+        try:
+            _executable()
+        except RuntimeSetupError:
+            pytest.skip("FemoraX not found: the earthquake case needs the building's modes")
     monkeypatch.chdir(tmp_path)
     path = EXAMPLES / "steel_concentrically_braced_frame_3d.py"
     source = path.read_text(encoding="utf-8")
