@@ -1,90 +1,48 @@
-"""Edit the settings, export model.tcl, then run it with OpenSees.
-Use steel_concentrically_braced_frame_3d_postprocess.py to plot the results.
-"""
-import os
+"""Run a five-story steel braced frame under the Kobe record or a lateral pushover."""
+
+# Define the building in metres, kN, tonnes and seconds.
+
+# --8<-- [start:geometry]
 from pathlib import Path
 
 import numpy as np
 from femora import Model
 from femora.tools.buildings import SteelConcentricallyBracedFrame3D
 
-# Settings. Units: metres, kN, tonnes, seconds.
-# --8<-- [start:settings]
-analysis_type = "earthquake"             # "pushover" or "earthquake"
-nonlinear = True
-calculate_modes = False                 # Requires an OpenSees executable.
-plot_modes = True
-# --8<-- [end:settings]
-opensees = os.environ.get("FEMORA_OPENSEES", "OpenSees")
-yield_strength = 150000                  # 150 MPa; use 345000 for stronger steel.
-G = 76.923076923e6                       # Shear modulus, kN/m^2, for elastic torsion.
-material_density = 7.85                  # tonne/m^3; used for member mass and inertia.
-push_control = "displacement"            # "displacement" or "load"
-push_steps = 60
-roof_drift = 0.01                        # Roof displacement / building height.
-target_base_shear = 5000                 # kN, for load control only.
-dt = 0.01
-final_time = 42.01
-damping_ratio = 0.02
-reference_frequency = 1.8082838126369407  # Hz, elastic fiber frame's first mode.
-output = Path(f"example_outputs/frame_{analysis_type}_{'nonlinear' if nonlinear else 'elastic'}").resolve()
-motion_folder = Path(__file__).resolve().parents[1] / "inputs/motions"
+model = Model(model_name="steel_frame")
 
-if analysis_type not in ("pushover", "earthquake"):
-    raise ValueError("Choose pushover or earthquake")
-if push_control not in ("displacement", "load"):
-    raise ValueError("Choose displacement or load control")
-(output / "results").mkdir(parents=True, exist_ok=True)
-
-# Both material choices use the same geometry and floor masses.
-# --8<-- [start:geometry]
 geometry = dict(
     num_stories=5,
     x_bays=[8, 8, 8],
     y_bays=[8, 8, 8],
     story_heights=[4, 3.5, 3.5, 3.5, 3.5],
     floor_masses=[250, 250, 250, 250, 200],
+)
+# --8<-- [end:geometry]
+
+# --8<-- [start:sections]
+geometry.update(
     column_sections="W14X90",
     beam_sections="W18X35",
     brace_sections="HSS8X8X3/8",
     member_formulation="force_based",
 )
-# --8<-- [end:geometry]
-steel_properties = dict(E=200e6)
+building = SteelConcentricallyBracedFrame3D(**geometry)
+# --8<-- [end:sections]
 
-# Optional elastic modes. Recalculate when changing the frame geometry.
-if calculate_modes:
-    # --8<-- [start:modes]
-    reference = SteelConcentricallyBracedFrame3D(**geometry)
-    modes = reference.get_modes(
-        num_modes=6,
-        material=dict(type="Elastic", **steel_properties),
-        material_density=material_density,
-        G=G,
-        opensees_exe=opensees,
-        plot=plot_modes,
-        print_results=True,
-    )
-    # --8<-- [end:modes]
-    reference_frequency = float(modes["frequencies"][0])
-    np.savez_compressed(output / "modes.npz", **modes)
-
-# Steel01 supplies yielding and 1% hardening. Brace buckling is not modeled.
 # --8<-- [start:materials]
-model = Model(model_name="steel_frame", model_path=str(output))
-model.set_results_folder((output / "results").as_posix())
+nonlinear = True
+yield_strength = 150000  # kPa
+steel_E = 200e6          # kPa
+G = 76.923076923e6       # kPa
+material_density = 7.85  # tonnes per cubic metre
+
 if nonlinear:
     steel = model.material.uniaxial.steel01(
-        user_name="steel",
-        Fy=yield_strength,
-        E0=steel_properties["E"],
-        b=0.01,
+        user_name="steel", Fy=yield_strength, E0=steel_E, b=0.01,
     )
-
 else:
-    steel = model.material.uniaxial.elastic(user_name="steel", E=steel_properties["E"])
-
-building = SteelConcentricallyBracedFrame3D(**geometry)
+    steel = model.material.uniaxial.elastic(user_name="steel", E=steel_E)
 # --8<-- [end:materials]
 
 # --8<-- [start:assembly]
@@ -95,152 +53,149 @@ building.build(
     material_density=material_density,
 )
 
-# Fix the base and tie each floor's in-plane motion to its mass node.
-model.assembler.create_section(
-    meshparts=[building.name_prefix],
-    num_partitions=1,
-)
-model.assembler.assemble(merge_points=True)
-
-building.apply_fixed_base(model)
-building.create_rigid_diaphragms(model)
+model.assembler.create_section(meshparts=[building.name_prefix])
+model.assembler.assemble()
 # --8<-- [end:assembly]
 
-# Apply floor gravity loads and establish equilibrium. Positive g means downward.
+# --8<-- [start:constraints]
+building.apply_fixed_base(model)
+building.create_rigid_diaphragms(model)
+# --8<-- [end:constraints]
+
+# Define the loads and the response to record.
+
 # --8<-- [start:gravity]
-gravity = model.analysis.static(
-    name="gravity",
-    constraint_handler=model.analysis.constraint.transformation(),
-    numberer=model.analysis.numberer.rcm(),
-    system=model.analysis.system.bandgeneral(),
-    algorithm=model.analysis.algorithm.newton(),
-    test=model.analysis.test.energyincr(tol=1e-8, max_iter=30),
-    integrator=model.analysis.integrator.loadcontrol(incr=0),
-    num_steps=1,
-)
-
-model.process.add_step(building.create_gravity_pattern(model, g=9.81))
-model.process.add_step(gravity)
-
-model.process.add_step(model.actions.load_const())
-model.process.add_step(model.actions.set_time(0))
+weight = building.create_gravity_pattern(model, g=9.81)
+gravity = model.analysis.gravity(tolerance=1.0e-9)
 # --8<-- [end:gravity]
 
-if analysis_type == "pushover":
-    # The pattern is a reference load, not a force limit.
+# --8<-- [start:case]
+analysis_type = "earthquake"  # "earthquake" or "pushover"
+# --8<-- [end:case]
+
+if analysis_type == "earthquake":
+    motion_folder = Path(__file__).resolve().parents[1] / "inputs/motions"
+    # --8<-- [start:earthquake-load]
+    dt = 0.01
+    final_time = 42.01
+    time = np.r_[0, np.loadtxt(motion_folder / "kobe.time")]
+    acceleration = np.r_[0, np.loadtxt(motion_folder / "kobe.acc")] * 9.81
+    series = model.time_series.path(time=time.tolist(), values=acceleration.tolist())
+    lateral = model.pattern.uniform_excitation(dof=1, time_series=series)
+    # --8<-- [end:earthquake-load]
+elif analysis_type == "pushover":
     # --8<-- [start:pushover-load]
+    target_base_shear = 5000  # kN
+    push_steps = 60
     lateral = building.create_pushover_pattern(
         model,
         time_series=model.time_series.linear(),
-        base_shear=1000,
+        base_shear=target_base_shear,
         direction="x",
         distribution="mass_height",
     )
-
-    model.process.add_step(lateral)
     # --8<-- [end:pushover-load]
-
-    roof_node = lateral.get_loads()[-1].node_mask.to_tags()[0]
-    # --8<-- [start:pushover-control]
-    if push_control == "displacement":
-        integrator = model.analysis.integrator.displacementcontrol(
-            node_tag=roof_node,
-            dof=1,
-            incr=building.total_height * roof_drift / push_steps,
-        )
-    else:
-        integrator = model.analysis.integrator.loadcontrol(
-            incr=target_base_shear / (1000 * push_steps),
-        )
-    # --8<-- [end:pushover-control]
-
-    # --8<-- [start:pushover-analysis]
-    response = model.analysis.static(
-        name="pushover",
-        constraint_handler=model.analysis.constraint.transformation(),
-        numberer=model.analysis.numberer.rcm(),
-        system=model.analysis.system.bandgeneral(),
-        algorithm=model.analysis.algorithm.newton(),
-        test=model.analysis.test.energyincr(tol=1e-8, max_iter=30),
-        integrator=integrator,
-        num_steps=push_steps,
-        max_retries=0,
-    )
-    # --8<-- [end:pushover-analysis]
-
-    recorder = building.get_recorders(
-        model,
-        file_name="response.vtkhdf",
-        abscissa="load_factor",
-    )
 else:
-    # Keep the supplied timestamps and convert Kobe acceleration from g to m/s^2.
-    # --8<-- [start:earthquake-load]
-    time = np.r_[0, np.loadtxt(motion_folder / "kobe.time")]
-    acceleration = np.r_[0, np.loadtxt(motion_folder / "kobe.acc")] * 9.81
+    raise ValueError("Choose earthquake or pushover")
 
-    series = model.time_series.path(time=time.tolist(), values=acceleration.tolist())
-    model.process.add_step(model.pattern.uniform_excitation(dof=1, time_series=series))
-    # --8<-- [end:earthquake-load]
-
-    np.savetxt(
-        output / "ground_motion.csv",
-        np.column_stack((time, acceleration)),
-        delimiter=",",
-        header="time_s,acceleration_m_s2",
-        comments="",
-    )
-
-    # Mass damping avoids stiffness-proportional forces in yielded members.
-    # --8<-- [start:damping]
+# --8<-- [start:damping]
+if analysis_type == "earthquake":
+    damping_ratio = 0.02
+    modes = building.get_modes(num_modes=6)
+    reference_frequency = modes.frequencies[0]
     alpha_m = 2 * damping_ratio * 2 * np.pi * reference_frequency
-    model.process.add_step(model.actions.tcl(f"rayleigh {alpha_m} 0 0 0"))
-    # --8<-- [end:damping]
+    building.region.damping = model.damping.rayleigh(alphaM=alpha_m)
+# --8<-- [end:damping]
 
-    # --8<-- [start:earthquake-analysis]
-    response = model.analysis.transient(
-        name="earthquake",
-        constraint_handler=model.analysis.constraint.transformation(),
-        numberer=model.analysis.numberer.rcm(),
-        system=model.analysis.system.bandgeneral(),
-        algorithm=model.analysis.algorithm.newton(),
-        test=model.analysis.test.normdispincr(tol=1e-8, max_iter=30),
-        integrator=model.analysis.integrator.newmark(gamma=0.5, beta=0.25),
-        dt=dt,
-        final_time=final_time,
-        initialize=True,
-        max_retries=1,
-        num_sublevels=3,
-        num_substeps=2,
-    )
-    # --8<-- [end:earthquake-analysis]
+# --8<-- [start:recorder]
+units = dict(length="m", force="kN", moment="kN*m", acceleration="m/s^2")
+recorder = building.get_recorders(
+    model,
+    file_name="response.vtkhdf",
+    units=units,
+    delta_t=dt if analysis_type == "earthquake" else None,
+    acceleration_basis="relative",
+    abscissa="time_s" if analysis_type == "earthquake" else "load_factor",
+)
+# --8<-- [end:recorder]
 
-    # --8<-- [start:recorder]
-    recorder = building.get_recorders(
-        model,
-        file_name="response.vtkhdf",
-        delta_t=dt,
-        acceleration_basis="relative",
-    )
-    # --8<-- [end:recorder]
+# Choose the analysis before adding steps to the process.
 
-# One VTKHDF recorder stores motion and global/local member-end forces.
+# --8<-- [start:analysis]
+if analysis_type == "earthquake":
+    response = model.analysis.dynamic(final_time=final_time, scheme="implicit", dt=dt)
+else:
+    response = model.analysis.static(steps=push_steps, solution="relaxation")
+# --8<-- [end:analysis]
+
 # --8<-- [start:process]
-model.process.add_step(recorder)
-if analysis_type == "pushover":
-    model.process.add_step(model.actions.tcl("record"))
-model.process.add_step(response)
-model.process.add_step(model.actions.remove_recorders())
+model.process.add_step(weight, "Apply floor weights")
+model.process.add_step(gravity, "Establish gravity equilibrium")
+model.process.add_step(lateral, "Apply lateral loading")
+model.process.add_step(recorder, "Record the building response")
+model.process.add_step(response, analysis_type)
 # --8<-- [end:process]
 
-# Explicit metadata identifies floors and member roles in a later session.
-# --8<-- [start:export]
-building.export_metadata(
-    model,
-    output / "building.structure.h5",
-    units=dict(length="m", force="kN", moment="kN*m", acceleration="m/s^2"),
-)
+# --8<-- [start:run]
+results = model.run()
+# --8<-- [end:run]
 
-model.export_to_tcl(str(output / "model.tcl"))
-# --8<-- [end:export]
-print(f"Run with OpenSees: {output / 'model.tcl'}")
+output = results.output_dir
+print("Run folder:", output)
+if analysis_type == "earthquake":
+    np.savetxt(output / "ground_motion.csv", np.column_stack((time, acceleration)),
+               delimiter=",", header="time_s,acceleration_m_s2", comments="")
+
+# Read the response. Enable the optional outputs here.
+plot_response = False
+save_csv = False
+
+# --8<-- [start:read-results]
+with results[recorder].open() as response:
+    displacement = response.floor_displacement("x", relative_to_base=True)
+    drift = response.interstory_drift("x")
+    shear = response.base_shear("x")["base"]
+    roof = displacement.iloc[:, -1] * 1000  # mm
+    # --8<-- [end:read-results]
+
+    # --8<-- [start:export-results]
+    if save_csv:
+        fields = ["floor_displacement", "interstory_drift", "base_shear"]
+        response.export_csv(output / "processed", responses=fields)
+        summary = response.summary(responses=fields)
+        summary.to_csv(output / "processed/summary.csv", index=False)
+    # --8<-- [end:export-results]
+
+    if analysis_type == "earthquake" and (plot_response or save_csv):
+        # Add the ground acceleration once to the relative floor response.
+        sample_time = roof.index.to_numpy()
+        ground = np.interp(sample_time, time, acceleration, left=0, right=0)
+        absolute = response.floor_acceleration(
+            "x", basis="absolute", ground_motion=(sample_time, ground),
+        )
+        if save_csv:
+            absolute.to_csv(output / "processed/floor_absolute_acceleration.csv")
+
+print(f"Peak roof displacement: {roof.abs().max():.3f} mm")
+print(f"Peak interstory drift: {100 * drift.abs().max().max():.4f}%")
+print(f"Peak base shear: {shear.abs().max():.2f} kN")
+
+# --8<-- [start:plot]
+if plot_response:
+    import matplotlib.pyplot as plt
+
+    if analysis_type == "pushover":
+        figure, axis = plt.subplots(figsize=(7, 4))
+        axis.plot(roof, shear / 1000)
+        axis.set(xlabel="Roof displacement (mm)", ylabel="Base shear (MN)")
+    else:
+        figure, axes = plt.subplots(4, 1, figsize=(10, 9), sharex=True)
+        roof.plot(ax=axes[0], ylabel="Roof motion (mm)")
+        absolute.iloc[:, -1].plot(ax=axes[1], ylabel="Acceleration (m/s²)")
+        (drift * 100).plot(ax=axes[2], ylabel="Story drift (%)")
+        axes[2].legend(title="Story", ncol=5)
+        (shear / 1000).plot(ax=axes[3], xlabel="Time (s)", ylabel="Base shear (MN)")
+    figure.tight_layout()
+    figure.savefig(output / f"{analysis_type}.png", dpi=160)
+    plt.show()
+# --8<-- [end:plot]

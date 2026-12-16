@@ -76,7 +76,8 @@ def build_model(loading: str, dynamic: dict | None = None) -> fm.Model:
     model.assembler.create_section(meshparts=[building.name_prefix], num_partitions=1)
     model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
     building.apply_fixed_base(model)
-    building.create_rigid_diaphragms(model)
+    # Preserve the published comparison, which excluded diaphragm masses from damping.
+    building.create_rigid_diaphragms(model, include_masters_in_region=False)
     # --8<-- [end:model]
 
     # --8<-- [start:process]
@@ -88,7 +89,7 @@ def build_model(loading: str, dynamic: dict | None = None) -> fm.Model:
         time = np.r_[0.0, np.loadtxt(MOTIONS / "kobe.time")]
         acceleration = np.r_[0.0, np.loadtxt(MOTIONS / "kobe.acc")] * 9.81
         series = model.time_series.path(time=time.tolist(), values=acceleration.tolist())
-        building.building_region.damping = model.damping.rayleigh(alphaM=ALPHA_M)
+        building.region.damping = model.damping.rayleigh(alphaM=ALPHA_M)
         model.process.add_step(model.pattern.uniform_excitation(dof=1, time_series=series), "Kobe")
         model.process.add_step(recorder, "Record the displacements")
         if dynamic is None:

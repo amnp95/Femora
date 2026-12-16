@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
 import femora as fm
@@ -36,7 +37,9 @@ def compute_numerical_transfer_function(
     relative_surface_acceleration: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Calculate the absolute surface-to-base transfer function."""
-    motion_directory = motions_dir()
+    motion_directory = Path(__file__).resolve().parents[1] / "inputs" / "motions"
+    if not motion_directory.is_dir():
+        motion_directory = motions_dir()
     input_time = np.loadtxt(motion_directory / "FrequencySweep.time")
     input_acceleration = (
         np.loadtxt(motion_directory / "FrequencySweep.acc") * GRAVITY
@@ -169,11 +172,18 @@ def save_response_movie(
 
 
 # --8<-- [start:post-processing-workflow]
-def generate_results() -> tuple[Path, ...]:
-    """Generate inexpensive plots intended for normal notebook execution."""
+def generate_results(run=None) -> tuple[Path, ...]:
+    """Plot the response of a saved run or an older OpenSees export.
+
+    Args:
+        run: Completed Femora run. Omit for the original OpenSees results folder.
+
+    Returns:
+        Paths to the generated figures.
+    """
     POSTPROCESS_DIR.mkdir(parents=True, exist_ok=True)
     result_pattern = str(RESULTS_DIR / "site_response*.vtkhdf")
-    with fm.results.open(result_pattern) as results:
+    with (run["column"].open() if run is not None else fm.results.open(result_pattern)) as results:
         surface = results.nearest_point(
             SURFACE_COORDINATE,
             tolerance=1.0e-6,
@@ -184,10 +194,13 @@ def generate_results() -> tuple[Path, ...]:
             component="x",
         )
 
-        numerical_frequency, numerical_tf = compute_numerical_transfer_function(
-            results.times,
-            surface_acceleration,
-        )
+        times = results.times
+        if run is not None:
+            # Match the uniform sample times used in the column example.
+            grid = np.arange(0.0, 50.0 - 0.002, 0.002) + 0.002
+            surface_acceleration = np.interp(grid, times, surface_acceleration)
+            times = grid
+        numerical_frequency, numerical_tf = compute_numerical_transfer_function(times, surface_acceleration)
         analytical_frequency, analytical_tf = compute_analytical_transfer_function()
         save_transfer_function_plot(
             numerical_frequency,
@@ -199,11 +212,18 @@ def generate_results() -> tuple[Path, ...]:
     return (POSTPROCESS_DIR / "transfer-function-comparison.png",)
 
 
-def generate_animations() -> tuple[Path, ...]:
-    """Generate optional animations that can take substantially longer."""
+def generate_animations(run=None) -> tuple[Path, ...]:
+    """Animate the displacement field.
+
+    Args:
+        run: Completed Femora run. Omit for the original OpenSees results folder.
+
+    Returns:
+        Paths to the generated movies.
+    """
     POSTPROCESS_DIR.mkdir(parents=True, exist_ok=True)
     result_pattern = str(RESULTS_DIR / "site_response*.vtkhdf")
-    with fm.results.open(result_pattern) as results:
+    with (run["site_response"].open() if run is not None else fm.results.open(result_pattern)) as results:
         save_response_movie(results, POSTPROCESS_DIR / "response.mp4")
     return (POSTPROCESS_DIR / "response.mp4",)
 # --8<-- [end:post-processing-workflow]
@@ -212,7 +232,14 @@ def generate_animations() -> tuple[Path, ...]:
 # --8<-- [start:notebook-workflow]
 def main() -> None:
     """Generate all documented post-processing outputs."""
-    generated = (*generate_results(), *generate_animations())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", nargs="?", help="Run directory or results.json from model.run()")
+    parser.add_argument("--plot-only", action="store_true")
+    args = parser.parse_args()
+    run = fm.results.load(args.run) if args.run else None
+    generated = generate_results(run)
+    if not args.plot_only:
+        generated += generate_animations(run)
     print("Post-processing outputs:")
     for output in generated:
         print(f"  {output.resolve()}")

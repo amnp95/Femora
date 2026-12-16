@@ -36,6 +36,7 @@
 
     --md-code-bg-color: var(--femora-muted-surface-light);
     --md-typeset-a-color: var(--femora-accent-text);
+    --femora-table-header-bg: #e5edf2;
     --md-typeset-table-color: color-mix(in oklab, black 10%, transparent 90%);
     --md-typeset-table-color--light: color-mix(in oklab, black 5%, transparent 95%);
 
@@ -62,6 +63,7 @@
 
     --md-code-bg-color: #312a27;
     --md-typeset-a-color: var(--femora-primary);
+    --femora-table-header-bg: #303e49;
     --md-typeset-table-color: color-mix(in oklab, white 12%, transparent 88%);
     --md-typeset-table-color--light: color-mix(in oklab, white 6%, transparent 94%);
 
@@ -71,6 +73,10 @@
     --diagram-card-bg: var(--femora-card-dark);
     --diagram-card-fg: var(--femora-fg-dark);
     --diagram-card-border: var(--femora-border-dark);
+}
+
+.md-typeset table thead th {
+    background-color: var(--femora-table-header-bg);
 }
 
 .md-header {
@@ -358,12 +364,14 @@
     font-weight: 600;
 }
 
-.femora-embed--cantilever iframe {
-    height: auto;
-    aspect-ratio: 1000 / 410;
+.femora-embed.femora-embed--cantilever iframe {
+    height: calc(31.5625cqw + 78px);
 }
 
 .femora-embed--cantilever {
+    container-type: inline-size;
+    max-width: 540px;
+    margin-inline: auto;
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -683,10 +691,6 @@
 
     .femora-embed iframe {
         height: 340px;
-    }
-
-    .femora-embed--cantilever iframe {
-        height: auto;
     }
 }
 

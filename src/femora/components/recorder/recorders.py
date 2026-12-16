@@ -621,6 +621,7 @@ class VTKHDFRecorder(Recorder):
                 with an element field.
         """
         super().__init__("VTKHDF", cores=kwargs.get("cores", None))
+        self.name = kwargs.get("name")
         self.file_base_name = kwargs.get("file_base_name", "")
         self.resp_types = kwargs.get("resp_types", [])
         self.delta_t = kwargs.get("delta_t", None)

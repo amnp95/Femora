@@ -1,189 +1,37 @@
 ---
-title: Verification Gallery
+title: Verification overview
 icon: material/check-decagram-outline
 ---
 
 # Verification: OpenSees and FemoraX
 
-Femora writes one model for two solvers: OpenSees, through its Tcl export
-(`model.export_to_tcl`), and FemoraX, a GPU-native solver, through its model
-file (`model.export`). Each page here builds one model with purpose stages
-(`model.analysis.gravity`, `static`, `dynamic`), runs both solvers on it, and
-overlays their results, with a closed-form or analytical solution where one
-exists.
+Select a model to see its results and how the comparison was made.
+Each row reports one response. The difference is expressed as a fraction
+of the reference peak unless the row specifies another reference.
 
-Two comparisons appear where they differ:
+| Model | Response and reference | Largest difference |
+|---|---|---:|
+| [Elastic cantilever](../tutorials/elastic-cantilever.md) | Tip deflection against beam theory | $1.2 \times 10^{-15}$ |
+| [Layered elastic soil column](../examples/layered-elastic-soil-column.md#comparison) | Surface acceleration against OpenSees, matched Newmark steps | $2 \times 10^{-10}$ |
+| [Nonlinear layered soil column](../examples/nonlinear-layered-soil-column.md#comparison) | Surface acceleration against OpenSees, matched procedure | $6.3 \times 10^{-4}$ |
+| [RC fiber column](rc-fiber-column.md) | Top displacement against OpenSees, matched procedure | $6.5 \times 10^{-11}$ |
+| [Staged construction](staged-construction.md) | Settlement over four lifts against the closed form | $3.8 \times 10^{-11}$ |
+| [Uniform damping](uniform-damping.md) | 10 Hz oscillator history using the OpenSees filter fit | $3.7 \times 10^{-11}$ |
+| [Laterally loaded pile](../examples/laterally-loaded-pile.md#comparison) | Head displacement with OpenSees penalty $10^{12}$ against the FemoraX exact tie | 0.015 |
+| [DRM box](drm-box.md) | Surface acceleration against OpenSees, normalized by the free-field peak | $2.8 \times 10^{-10}$ |
 
-- **The same procedure.** Both solvers run the same scheme at the same step, so
-  they must agree to their solver tolerances.
-- **Each solver's own default.** A purpose stage says what the stage is for and
-  each solver decides how: for a dynamic stage OpenSees runs Newmark with Newton
-  at the records' time step, FemoraX its explicit scheme at 0.9 of the stable
-  step. The difference is the two schemes' time discretization.
+The choice of time integration matters. For the elastic column, the
+[comparison with solver defaults](../examples/layered-elastic-soil-column.md#comparison)
+shows how the difference changes when FemoraX uses explicit integration
+and OpenSees uses implicit integration.
 
-Every page is backed by a test in FemoraX's suite that runs the same script, so
-the numbers shown stay true. The scripts are in
-[`examples/verification`](https://github.com/GeotechUW/Femora/tree/main/examples/verification).
+??? example "Cantilever comparison on TACC"
+    [View the original load–deflection plot](../assets/verification/elastic-cantilever.png).
 
-<div class="learning-gallery">
-  <a class="learning-card" href="elastic-cantilever/">
-    <div class="learning-card__preview">
-      <img src="../assets/verification/elastic-cantilever.png" alt="Tip load against tip deflection, OpenSees, FemoraX and the closed form">
-    </div>
-    <div class="learning-card__body">
-      <p class="learning-card__sequence">Verification 01</p>
-      <h2>Elastic Cantilever</h2>
-      <p>A tip load in ten static steps against Euler-Bernoulli's tip deflection.</p>
-      <div class="learning-card__meta" aria-label="Verification metadata">
-        <span>Closed form</span>
-        <span>Static</span>
-        <span>Beams</span>
-      </div>
-      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
-    </div>
-  </a>
-  <a class="learning-card" href="layered-elastic-soil-column/">
-    <div class="learning-card__preview">
-      <img src="../assets/verification/layered-elastic-soil-column-same-procedure.png" alt="Transfer functions of the layered column, OpenSees, FemoraX and analytical">
-    </div>
-    <div class="learning-card__body">
-      <p class="learning-card__sequence">Verification 02</p>
-      <h2>Layered Elastic Soil Column</h2>
-      <p>A frequency sweep through five elastic layers against the analytical transfer function.</p>
-      <div class="learning-card__meta" aria-label="Verification metadata">
-        <span>Analytical</span>
-        <span>Dynamic</span>
-        <span>Site response</span>
-      </div>
-      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
-    </div>
-  </a>
-  <a class="learning-card" href="nonlinear-layered-soil-column/">
-    <div class="learning-card__preview">
-      <img src="../assets/verification/nonlinear-soil-column-loop-same-procedure.png" alt="Stress-strain loops of the loose sand, OpenSees and FemoraX">
-    </div>
-    <div class="learning-card__body">
-      <p class="learning-card__sequence">Verification 03</p>
-      <h2>Nonlinear Layered Soil Column</h2>
-      <p>Three sands under a frequency sweep: surface motion and the loose sand's loops.</p>
-      <div class="learning-card__meta" aria-label="Verification metadata">
-        <span>Multi-yield sand</span>
-        <span>Dynamic</span>
-        <span>Site response</span>
-      </div>
-      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
-    </div>
-  </a>
-  <a class="learning-card" href="braced-frame/">
-    <div class="learning-card__preview">
-      <img src="../assets/verification/braced-frame-earthquake.png" alt="Roof displacement of the braced frame under the Kobe record, OpenSees and FemoraX">
-    </div>
-    <div class="learning-card__body">
-      <p class="learning-card__sequence">Verification 04</p>
-      <h2>Steel Braced Frame</h2>
-      <p>Femora's five-storey braced frame: gravity, then the Kobe record or a pushover.</p>
-      <div class="learning-card__meta" aria-label="Verification metadata">
-        <span>Fiber beams</span>
-        <span>Dynamic and static</span>
-        <span>Buildings</span>
-      </div>
-      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
-    </div>
-  </a>
-  <a class="learning-card" href="rc-fiber-column/">
-    <div class="learning-card__preview">
-      <img src="../assets/verification/rc-fiber-column.png" alt="Base shear against top displacement of the RC column, OpenSees and FemoraX">
-    </div>
-    <div class="learning-card__body">
-      <p class="learning-card__sequence">Verification 05</p>
-      <h2>RC Fiber Column</h2>
-      <p>A concrete column under axial load and lateral load cycles.</p>
-      <div class="learning-card__meta" aria-label="Verification metadata">
-        <span>Concrete02 and Steel01</span>
-        <span>Static</span>
-        <span>Fiber sections</span>
-      </div>
-      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
-    </div>
-  </a>
-  <a class="learning-card" href="staged-construction/">
-    <div class="learning-card__preview">
-      <img src="../assets/verification/staged-construction.png" alt="Settlement of a fill built in lifts, FemoraX and the closed form">
-    </div>
-    <div class="learning-card__body">
-      <p class="learning-card__sequence">Verification 06</p>
-      <h2>Staged Construction</h2>
-      <p>A fill built in four lifts against the closed form (FemoraX only).</p>
-      <div class="learning-card__meta" aria-label="Verification metadata">
-        <span>Closed form</span>
-        <span>Activation</span>
-        <span>Staged</span>
-      </div>
-      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
-    </div>
-  </a>
-  <a class="learning-card" href="uniform-damping/">
-    <div class="learning-card__preview">
-      <img src="../assets/verification/uniform-damping-10hz.png" alt="Free vibration of a 10 Hz oscillator with Uniform damping, OpenSees and FemoraX">
-    </div>
-    <div class="learning-card__body">
-      <p class="learning-card__sequence">Verification 07</p>
-      <h2>Uniform Damping</h2>
-      <p>Two oscillators at 1 and 10 Hz: OpenSees' filter fit and FemoraX's.</p>
-      <div class="learning-card__meta" aria-label="Verification metadata">
-        <span>Damping</span>
-        <span>Free vibration</span>
-        <span>Beams</span>
-      </div>
-      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
-    </div>
-  </a>
-  <a class="learning-card" href="laterally-loaded-pile/">
-    <div class="learning-card__preview">
-      <img src="../assets/verification/laterally-loaded-pile.png" alt="Displacement and bending moment along a laterally loaded pile, OpenSees at four penalties and FemoraX">
-    </div>
-    <div class="learning-card__body">
-      <p class="learning-card__sequence">Verification 08</p>
-      <h2>Laterally Loaded Pile</h2>
-      <p>The embedded beam interface: OpenSees' penalty approaching FemoraX's exact tie.</p>
-      <div class="learning-card__meta" aria-label="Verification metadata">
-        <span>Soil-structure</span>
-        <span>Embedded beam</span>
-        <span>Static</span>
-      </div>
-      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
-    </div>
-  </a>
-  <a class="learning-card" href="drm-box/">
-    <div class="learning-card__preview">
-      <img src="../assets/verification/drm-box.png" alt="Surface acceleration of a soil box driven by the Domain Reduction Method, OpenSees, FemoraX and the free field">
-    </div>
-    <div class="learning-card__body">
-      <p class="learning-card__sequence">Verification 09</p>
-      <h2>DRM Box</h2>
-      <p>A soil box driven by an H5DRM free field follows the free field in both programs.</p>
-      <div class="learning-card__meta" aria-label="Verification metadata">
-        <span>Soil</span>
-        <span>H5DRM</span>
-        <span>Wave propagation</span>
-      </div>
-      <span class="learning-card__link">Open the comparison <span aria-hidden="true">&rarr;</span></span>
-    </div>
-  </a>
-  <a class="learning-card" href="performance-and-scaling/">
-    <div class="learning-card__preview">
-      <img src="../assets/verification/performance-lonestar6.png" alt="Time of a shaking step against the number of elements, OpenSees on one core and FemoraX on 128 CPU cores and on one A100">
-    </div>
-    <div class="learning-card__body">
-      <p class="learning-card__sequence">Performance</p>
-      <h2>Performance and Scaling</h2>
-      <p>A fully plastic sand box in both programs: the time of a step from 10 thousand to millions of elements.</p>
-      <div class="learning-card__meta" aria-label="Verification metadata">
-        <span>Soil</span>
-        <span>Explicit</span>
-        <span>GPU and CPU</span>
-      </div>
-      <span class="learning-card__link">Open the measurements <span aria-hidden="true">&rarr;</span></span>
-    </div>
-  </a>
-</div>
+    | Solver | Tip deflection (m) | Largest difference from $P L^3 / (3 E I)$ over the ten steps |
+    |---|---|---|
+    | OpenSees | $-8.000000002 \times 10^{-4}$ | $2.2 \times 10^{-15}$ |
+    | FemoraX | $-8.000000002 \times 10^{-4}$ | $1.2 \times 10^{-15}$ |
+
+The comparison scripts live in `examples/verification/`. For run times and
+model sizes, see [Performance and Scaling](performance-and-scaling.md).

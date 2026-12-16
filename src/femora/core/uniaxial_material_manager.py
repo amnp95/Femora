@@ -16,6 +16,7 @@ from femora.components.material.uniaxial import (
     Concrete02Material,
     ElasticUniaxialMaterial,
     Steel01Material,
+    Steel02Material,
 )
 
 
@@ -36,7 +37,7 @@ class UniaxialMaterialManager:
         ```
     """
 
-    __doc_controls__ = {"summary": True, "members": ["elastic", "steel01", "concrete02"]}
+    __doc_controls__ = {"summary": True, "members": ["elastic", "steel01", "steel02", "concrete02"]}
 
     def __init__(self, manager: "MaterialManager") -> None:
         self._manager = manager
@@ -131,6 +132,41 @@ class UniaxialMaterialManager:
             a2=a2,
             a3=a3,
             a4=a4,
+        )
+        self._manager.add(material)
+        return material
+
+    def steel02(
+        self, user_name: str = "Unnamed", *, Fy: float, E0: float, b: float,
+        R0: float = 15.0, cR1: float = 0.925, cR2: float = 0.15,
+        a1: float = 0.0, a2: float = 1.0, a3: float = 0.0, a4: float = 1.0,
+        name: str | None = None,
+    ) -> Steel02Material:
+        """Create cyclic steel with a smooth transition through yield.
+
+        Args:
+            user_name: Material label.
+            Fy: Yield stress in the same units as E0.
+            E0: Initial elastic modulus.
+            b: Post-yield stiffness divided by E0.
+            R0: Initial transition curvature.
+            cR1: Reduction in curvature after yielding.
+            cR2: Plastic strain scale for the curvature change.
+            a1: Compression envelope expansion.
+            a2: Compression strain scale.
+            a3: Tension envelope expansion.
+            a4: Tension strain scale.
+            name: Optional alias overriding user_name.
+
+        Returns:
+            Registered Steel02 material for a fiber section.
+
+        Example:
+            steel = model.material.uniaxial.steel02(Fy=350, E0=200000, b=0.01)
+        """
+        material = Steel02Material(
+            user_name=user_name if name is None else name, Fy=Fy, E0=E0, b=b,
+            R0=R0, cR1=cR1, cR2=cR2, a1=a1, a2=a2, a3=a3, a4=a4,
         )
         self._manager.add(material)
         return material

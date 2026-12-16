@@ -11,13 +11,13 @@ Browse guided tutorials and complete modeling examples.
   <a class="collection-card" href="../tutorials/">
     <p class="collection-card__eyebrow">Learn in sequence</p>
     <h2>Tutorials</h2>
-    <p>Build complete models step by step, with explanations, runnable source code, and Colab notebooks.</p>
+    <p>Learn one concept at a time with small models, runnable Python scripts and notebooks.</p>
     <span>Browse tutorials &rarr;</span>
   </a>
   <a class="collection-card" href="../examples/">
     <p class="collection-card__eyebrow">Find a pattern</p>
     <h2>Examples</h2>
-    <p>Browse focused, complete models organized by engineering application and modeling technique.</p>
+    <p>Explore engineering applications such as earthquake response, foundation contact and multistory frames.</p>
     <span>Browse examples &rarr;</span>
   </a>
 </div>

@@ -3,6 +3,13 @@ site_url: https://femora.io/docs/
 repo_url: https://github.com/GeotechUW/Femora
 repo_name: GeotechUW/Femora
 
+# Retain archived soil-column figures in the repository only.
+exclude_docs: |
+  assets/examples/layered-elastic-soil-column/frequency-sweep.png
+  assets/examples/layered-elastic-soil-column/transfer-function-comparison.png
+  assets/verification/layered-elastic-soil-column-same-procedure.png
+  assets/verification/layered-elastic-soil-column-own-defaults.png
+
 theme:
   name: material
   logo: assets/femora-logo.svg
@@ -81,6 +88,7 @@ extra_css:
 
 hooks:
   - results_api_hook.py
+  - verification_hook.py
 
 plugins:
   - search
@@ -148,12 +156,18 @@ nav:
       - Tutorials:
           - Gallery: tutorials/index.md
           - 'Elastic Cantilever': tutorials/elastic-cantilever.md
+          - 'Cyclic Loading of Steel': tutorials/steel02.md
+          - 'Reinforced-Concrete Fiber Column': tutorials/rc-fiber-column.md
+          - 'Uniform Damping': tutorials/uniform-damping.md
+          - 'Introducing Seismic Waves with DRM': tutorials/drm-box.md
       - Examples:
           - Gallery: examples/index.md
           - 'Layered Elastic Soil Column': examples/layered-elastic-soil-column.md
           - 'Partitioned Layered Soil Domain': examples/partitioned-layered-soil-domain.md
           - 'Deconvolved Ricker-Wave Site Response': examples/deconvolved-ricker-site-response.md
           - 'Nonlinear Layered Soil Column': examples/nonlinear-layered-soil-column.md
+          - 'Staged Construction': examples/staged-construction.md
+          - 'Embankment Construction': examples/embankment.md
           - 'Laterally Loaded Pile': examples/laterally-loaded-pile.md
           - 'Boundary Effects in Dynamic Pile-Soil Interaction': examples/dynamic-pile-soil-interaction.md
           - 'Two-Pile Bent Under DRM Excitation': examples/two-pile-bent-drm.md
@@ -161,18 +175,7 @@ nav:
           - 'Foundation Contact and Separation': examples/embedded-block-contact.md
           - 'Elastic and Plastic Basin': examples/basin.md
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
-      - 'Verification: OpenSees and FemoraX':
-          - Gallery: verification/index.md
-          - 'Elastic Cantilever': verification/elastic-cantilever.md
-          - 'Layered Elastic Soil Column': verification/layered-elastic-soil-column.md
-          - 'Nonlinear Layered Soil Column': verification/nonlinear-layered-soil-column.md
-          - 'Steel Braced Frame': verification/braced-frame.md
-          - 'RC Fiber Column': verification/rc-fiber-column.md
-          - 'Staged Construction': verification/staged-construction.md
-          - 'Uniform Damping': verification/uniform-damping.md
-          - 'Laterally Loaded Pile': verification/laterally-loaded-pile.md
-          - 'DRM Box': verification/drm-box.md
-          - 'Performance and Scaling': verification/performance-and-scaling.md
   - 'Technical Reference':
+      - 'Performance and Scaling': verification/performance-and-scaling.md
       - 'Mesh Data Schema': technical-reference/mesh-data-schema.md
   - 'API Reference': reference/

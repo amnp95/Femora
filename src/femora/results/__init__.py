@@ -19,6 +19,52 @@ This reference is organized by responsibility, rather than by file format or
 model type. Start with general results access, then use a specialized
 postprocessing or visualization interface when you need it.
 
+## Run A Model And Reopen Its Outputs
+
+`model.run()` returns a [RunResults][femora.results.run.RunResults] mapping.
+Only recorders added to the process produce entries. Their names default to
+their file stems. A run with no recorders still has a log and a manifest.
+
+```python
+results = model.run()
+print(results.manifest)
+print(list(results))
+```
+
+For one recorder, use `with results.open() as data:`. With multiple recorders,
+select by name or by the recorder object. The name also works when you reopen
+the run later using [load][femora.results.run.load]. Each recorder can have
+its own mesh and sample times.
+
+```python
+import femora as fm
+
+saved = fm.results.load("simulation/results.json")
+with saved["stations"].open() as data:
+    acceleration = data.point_history("acceleration", node_tag=5, component="x")
+```
+
+The manifest stores relative paths. Move the entire run directory together.
+Loading the manifest does not open any recorder files. For external formats
+use the output's `path` or `paths` with the appropriate application, or register
+a reader with `fm.results.register_reader`. A manifest can reference an
+external database such as a VisIt file without a built-in Python reader.
+
+### Reading Large Outputs
+
+Calling `mesh()` materializes geometry. VTKHDF coordinate and node tag searches
+scan bounded blocks, so their time can grow with the point count. Prefer station
+recorders for repeated histories. To process one sample in bounded memory,
+select a range of local indices with `start` and `stop`, or stream all blocks.
+For a partitioned output, `open(partition=i)` opens just file `i`.
+
+```python
+with saved["soil"].open() as data:
+    peak = 0.0
+    for block in data.iter_blocks("displacement", step=-1, component="z"):
+        peak = max(peak, abs(block).max())
+```
+
 ## How The Package Fits Together
 
 ```text
@@ -117,15 +163,32 @@ the meaning of a point selection.
 
 ## Use Specialized Building Postprocessing
 
-When your questions concern stories or physical members rather than individual
-mesh points and cells, use ``BuildingResults``. For example, it can calculate
-interstory drift and export response tables without manually grouping nodes
-and elements.
+For a recorder created by ``SteelConcentricallyBracedFrame3D.get_recorders()``,
+``model.run()`` saves a structural index with the run. Opening the recorder
+returns ``BuildingResults``. Use ``open(raw=True)`` for the underlying mesh and
+field data. Opening a single partition also returns raw data.
 
-Export structural metadata explicitly when building the model with
-``building.export_metadata(model, "building.structure.h5", ...)``. That file
-identifies members and floors; geometry alone does not reliably identify a
-beam or brace. Then, after the analysis:
+```python
+results = model.run()
+with results[recorder].open() as response:
+    drift = response.interstory_drift("x")
+```
+
+When exactly one recorder belongs to the building, you can also use
+``with building.get_results(results) as response:``. In a new session,
+load the saved run and select the recorder by name.
+
+```python
+from femora.results import load
+
+saved = load("path/to/run")
+with saved["response"].open() as response:
+    shear = response.base_shear("x")
+```
+
+For a separate OpenSees analysis, export the member and floor definitions
+with ``building.export_metadata(model, "building.structure.h5")``. Open
+the output with its matching structural index.
 
 ```python
 from femora.results import BuildingResults
@@ -206,6 +269,7 @@ from .base import (
 )
 from .exceptions import ResultError, ResultFormatError, UnsupportedResultOperation
 from .readers import VTKHDFResultReader
+from .run import RecorderOutput, RunResults, load
 from .registry import reader_registry
 from .result_set import PointSelection, ResultSet, open_results
 from .visualization import DeformationRenderer
@@ -259,6 +323,9 @@ __all__ = [
     "ResultFormatError",
     "ResultReader",
     "ResultSet",
+    "RecorderOutput",
+    "RunResults",
+    "load",
     "UnsupportedResultOperation",
     "VTKHDFResultReader",
     "open",

@@ -7,37 +7,22 @@
 
 # femora-colab-input: examples/inputs/motions/FrequencySweep.acc
 # femora-colab-input: examples/inputs/motions/FrequencySweep.time
-# femora-postprocess: examples/site_response/nonlinear_layered_soil_column_postprocess.py
-
 # %% [markdown]
-# # Nonlinear Layered Soil Column
-#
-# Build a staged PressureDependMultiYield soil profile, establish gravity in
-# its elastic state, activate plasticity, and run transient site response.
+# # Nonlinear layered soil column
+# Follow the shear response of loose sand during a horizontal frequency sweep.
 
 # %%
-"""Run a staged nonlinear layered-soil analysis with the current Femora API."""
-
-from __future__ import annotations
-
-import os
-from pathlib import Path
-
-from femora import Model, runtime
-from femora.utils.paths import motions_dir
-
-
 # --8<-- [start:configuration]
-OUTPUT_DIR = Path("example_outputs") / "nonlinear_layered_soil_column"
-RESULTS_DIR = OUTPUT_DIR / "results"
-OPENSEES = os.environ.get("FEMORA_OPENSEES")
-PLOT_MODEL = False
+import femora as fm
+import numpy as np
+from femora.utils.paths import motions_dir
 
 COLUMN_WIDTH = 1.0
 COLUMN_DEPTH = 18.0
 GRAVITY = 9.81
-DYNAMIC_DT = 0.001
-DYNAMIC_FINAL_TIME = 40.0
+RECORD_DT = 0.001
+FINAL_TIME = 20.0
+RECORDER_DT = 0.002
 PEAK_SHEAR_STRAIN = 0.1
 REFERENCE_PRESSURE = 80.0
 PRESSURE_DEPENDENCE = 0.5
@@ -87,6 +72,7 @@ SOILS = {
     },
 }
 
+# From the base up: mesh part, soil, thickness (m), element height (m).
 LAYERS = [
     ("dense_ottawa_lower", "dense_ottawa", 2.6, 1.3),
     ("dense_ottawa_middle", "dense_ottawa", 2.4, 1.2),
@@ -98,43 +84,22 @@ LAYERS = [
 
 
 # %% [markdown]
-# ## Define the nonlinear materials
-#
-# Femora uses a kN-m-s unit system here. Reference moduli are therefore
-# converted from Pa to kPa and density from kg/m3 to Mg/m3.
+# ## Define the nonlinear materials and build the mesh
 
 # %%
-# --8<-- [start:nonlinear-materials]
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-model = Model(
-    model_name="nonlinear_layered_soil_column",
-    model_path=str(OUTPUT_DIR.resolve()),
-)
-model.set_results_folder(RESULTS_DIR.resolve().as_posix())
-
-materials = {}
+# --8<-- [start:materials]
+model = fm.Model(model_name="nonlinear_layered_soil_column")
 elements = {}
-for soil_name, properties in SOILS.items():
-    shear_modulus_si = properties["shear_modulus"]
-    poisson_ratio = properties["poisson_ratio"]
-    density_si = properties["unit_weight"] * 1_000.0 / GRAVITY
-
-    shear_modulus = shear_modulus_si / 1_000.0
-    bulk_modulus = (
-        2.0
-        * shear_modulus_si
-        * (1.0 + poisson_ratio)
-        / (3.0 * (1.0 - 2.0 * poisson_ratio))
-        / 1_000.0
-    )
-    density = density_si / 1_000.0
+for soil, properties in SOILS.items():
+    # Convert Pa to kPa for the kN, m, s system.
+    shear = properties["shear_modulus"] / 1000
+    nu = properties["poisson_ratio"]
+    bulk = 2 * shear * (1 + nu) / (3 * (1 - 2 * nu))
+    density = properties["unit_weight"] / GRAVITY
 
     material = model.material.nd.pressure_depend_multi_yield(
-        user_name=f"{soil_name}_material",
-        nd=3,
-        rho=density,
-        refShearModul=shear_modulus,
-        refBulkModul=bulk_modulus,
+        user_name=soil, nd=3, rho=density,
+        refShearModul=shear, refBulkModul=bulk,
         frictionAng=properties["friction_angle"],
         peakShearStra=PEAK_SHEAR_STRAIN,
         refPress=REFERENCE_PRESSURE,
@@ -149,203 +114,125 @@ for soil_name, properties in SOILS.items():
         noYieldSurf=20,
         e=properties["void_ratio"],
     )
-    materials[soil_name] = material
-    elements[soil_name] = model.element.brick.std(
-        ndof=3,
-        material=material,
-        b1=0.0,
-        b2=0.0,
-        b3=-GRAVITY * density,
-    )
-# --8<-- [end:nonlinear-materials]
+    elements[soil] = model.element.brick.ssp(ndof=3, material=material, b3=-GRAVITY * density)
 
-
-# %% [markdown]
-# ## Build and assemble the layered mesh
-
-# %%
-# --8<-- [start:mesh-and-assembly]
-rayleigh_damping = model.damping.frequency_rayleigh(
-    user_name="soil_damping",
-    f1=2.76,
-    f2=13.84,
-    damping_factor=0.03,
+damping = model.damping.frequency_rayleigh(
+    user_name="soil_damping", f1=2.76, f2=13.84, damping_factor=0.03,
 )
-soil_region = model.region.element(
-    user_name="nonlinear_soil_column",
-    damping=rayleigh_damping,
-)
+region = model.region.element(user_name="soil", damping=damping)
 
-z_bottom = -COLUMN_DEPTH
-layer_names = []
-for layer_name, soil_name, thickness, element_size in LAYERS:
+bottom = -COLUMN_DEPTH
+for name, soil, thickness, size in LAYERS:
+    top = bottom + thickness
     model.meshpart.volume.uniform_rectangular_grid(
-        user_name=layer_name,
-        element=elements[soil_name],
-        region=soil_region,
-        x_min=0.0,
-        x_max=COLUMN_WIDTH,
-        y_min=0.0,
-        y_max=COLUMN_WIDTH,
-        z_min=z_bottom,
-        z_max=z_bottom + thickness,
-        nx=1,
-        ny=1,
-        nz=round(thickness / element_size),
+        user_name=name, element=elements[soil], region=region,
+        x_min=0.0, x_max=COLUMN_WIDTH,
+        y_min=0.0, y_max=COLUMN_WIDTH,
+        z_min=bottom, z_max=top,
+        nx=1, ny=1, nz=round(thickness / size),
     )
-    layer_names.append(layer_name)
-    z_bottom += thickness
+    bottom = top
+# --8<-- [end:materials]
 
-if abs(z_bottom) > 1.0e-9:
-    raise RuntimeError(f"Layer thicknesses terminate at z={z_bottom}, expected z=0")
+# %% [markdown]
+# ## Join the layers and fix the base
 
-model.assembler.create_section(
-    meshparts=layer_names,
-    num_partitions=0,
-    merge_points=True,
-)
-model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
-
+# %%
+# --8<-- [start:assembly-and-constraints]
+layer_names = [layer[0] for layer in LAYERS]
+model.assembler.create_section(meshparts=layer_names)
+model.assembler.assemble()
 model.constraint.mp.laminar_boundary(
-    bounds=(-COLUMN_DEPTH + 0.1, 0.0),
-    dofs=[1, 2, 3],
-    direction=3,
+    bounds=(-COLUMN_DEPTH + 0.1, 0.0), dofs=[1, 2, 3], direction=3,
 )
-model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1.0e-6)
-# --8<-- [end:mesh-and-assembly]
-
+model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1e-6)
+# --8<-- [end:assembly-and-constraints]
 
 # %% [markdown]
-# ## Define excitation and nonlinear output
+# ## Loading
 
 # %%
-# --8<-- [start:loading-and-output]
-motion_directory = motions_dir()
-excitation_series = model.time_series.path(
-    filePath=(motion_directory / "FrequencySweep.acc").resolve().as_posix(),
-    fileTime=(motion_directory / "FrequencySweep.time").resolve().as_posix(),
-    factor=GRAVITY,
+# --8<-- [start:loading]
+motion = motions_dir()
+motion_factor = GRAVITY
+sweep = model.time_series.path(
+    filePath=(motion / "FrequencySweep.acc").as_posix(),
+    fileTime=(motion / "FrequencySweep.time").as_posix(),
+    factor=motion_factor,
 )
-uniform_excitation = model.pattern.uniform_excitation(
-    dof=1,
-    time_series=excitation_series,
-)
-response_recorder = model.recorder.vtkhdf(
-    file_base_name="site_response.vtkhdf",
-    resp_types=["accel", "disp", "vel", "stress3D6", "strain3D6"],
-    delta_t=0.01,
-)
-# --8<-- [end:loading-and-output]
-
+excitation = model.pattern.uniform_excitation(dof=1, time_series=sweep)
+# --8<-- [end:loading]
 
 # %% [markdown]
-# ## Stage gravity and activate plasticity
-#
-# Stage 0 establishes geostatic stress with elastic material response. Stage 1
-# activates the yield surfaces, followed by a short re-equilibration analysis.
+# ## Recorders
 
 # %%
-# --8<-- [start:staging-and-analysis]
-constraint_handler = model.analysis.constraint.transformation()
-numberer = model.analysis.numberer.rcm()
-system = model.analysis.system.bandgeneral()
-
-gravity_algorithm = model.analysis.algorithm.newton()
-dynamic_algorithm = model.analysis.algorithm.modifiednewton(factor_once=True)
-
-test = model.analysis.test.normunbalance(tol=1.0e-7, max_iter=30)
-dynamic_test = model.analysis.test.normdispincr(tol=1.0e-5, max_iter=5)
-
-gravity_integrator = model.analysis.integrator.newmark(gamma=0.6, beta=0.3025)
-dynamic_integrator = model.analysis.integrator.newmark(gamma=0.5, beta=0.25)
-
-elastic_gravity = model.analysis.transient(
-    name="elastic_gravity",
-    constraint_handler=constraint_handler,
-    numberer=numberer,
-    system=system,
-    algorithm=gravity_algorithm,
-    test=test,
-    integrator=gravity_integrator,
-    dt=1.0,
-    num_steps=30,
+# --8<-- [start:record]
+recorder = model.recorder.vtkhdf(
+    name="column", file_base_name="column.vtkhdf",
+    resp_types=["accel", "stress3D6", "strain3D6"], delta_t=RECORDER_DT,
 )
-
-plastic_equilibration = model.analysis.transient(
-    name="plastic_equilibration",
-    constraint_handler=constraint_handler,
-    numberer=numberer,
-    system=system,
-    algorithm=dynamic_algorithm,
-    test=test,
-    integrator=gravity_integrator,
-    dt=0.01,
-    num_steps=100,
-)
-dynamic_analysis = model.analysis.transient(
-    name="nonlinear_frequency_sweep",
-    constraint_handler=constraint_handler,
-    numberer=numberer,
-    system=system,
-    algorithm=dynamic_algorithm,
-    test=dynamic_test,
-    integrator=dynamic_integrator,
-    dt=DYNAMIC_DT,
-    final_time=DYNAMIC_FINAL_TIME,
-    max_retries=1,
-    num_sublevels=2,
-    num_substeps=2,
-)
-
-model.process.add_step(
-    model.actions.update_material_stage_to_elastic(),
-    "Set nonlinear materials to elastic stage 0",
-)
-model.process.add_step(elastic_gravity, "Establish gravity stress")
-model.process.add_step(
-    model.actions.update_material_stage_to_plastic(),
-    "Activate plastic material stage 1",
-)
-model.process.add_step(plastic_equilibration, "Re-equilibrate after staging")
-model.process.add_step(uniform_excitation, "Apply the frequency sweep")
-model.process.add_step(response_recorder, "Record fields and material response")
-model.process.add_step(model.actions.set_time(0.0), "Reset pseudo-time")
-model.process.add_step(dynamic_analysis, "Run nonlinear site response")
-# --8<-- [end:staging-and-analysis]
-
+# --8<-- [end:record]
 
 # %% [markdown]
-# ## Export and optionally execute
+# ## Steps and analysis
 
 # %%
-# --8<-- [start:export-and-run]
-tcl_file = OUTPUT_DIR / "nonlinear_layered_soil_column.tcl"
-model.export_to_tcl(
-    filename=str(tcl_file.resolve()),
-    progress_callback=lambda *_: None,
-)
+# --8<-- [start:steps]
+gravity = model.analysis.gravity(tolerance=1e-9)
+dynamic = model.analysis.dynamic(final_time=FINAL_TIME)
 
-print("\nNonlinear layered soil column")
-print(f"  Nodes:       {model.assembled_mesh.n_points}")
-print(f"  Elements:    {model.assembled_mesh.n_cells}")
-print(f"  Materials:   {len(materials)} nonlinear soil materials")
-print(f"  Tcl model:   {tcl_file.resolve()}")
+model.process.add_step(gravity, "Establish gravity and activate plasticity")
+model.process.add_step(excitation, "Apply the base sweep")
+model.process.add_step(recorder, "Record acceleration, stress and strain")
+# --8<-- [end:steps]
 
-if OPENSEES is None:
-    print("  Solver:      not run (set FEMORA_OPENSEES to run OpenSees)")
-else:
-    runtime.run(
-        tcl_file,
-        executable=OPENSEES,
-        cwd=OUTPUT_DIR.resolve(),
-    )
-    print("  Solver:      completed")
-# --8<-- [end:export-and-run]
-
+if __name__ == "__main__":
+    # --8<-- [start:run]
+    model.process.add_step(dynamic, "Shake the column")
+    results = model.run()
+    # --8<-- [end:run]
 
 # %% [markdown]
-# ## Optional visualization
+# ## Results
 
 # %%
-if PLOT_MODEL:
-    model.assembler.plot(show_edges=True, scalars="MaterialTag")
+if __name__ == "__main__":
+    # --8<-- [start:surface]
+    with results["column"].open() as response:
+        top = response.nearest_point((0.0, 0.0, 0.0), tolerance=1e-6)
+        times = np.asarray(response.times)
+        relative = np.asarray(response.point_history("acceleration", top, component="x"))
+    print(f"Peak relative surface acceleration = {np.max(np.abs(relative)):.3f} m/s²")
+    # --8<-- [end:surface]
+
+    # --8<-- [start:amplification]
+    # Sample both signals on the same uniform clock before taking the FFT.
+    time = np.arange(RECORDER_DT, FINAL_TIME, RECORDER_DT)
+    input_time = np.loadtxt(motion / "FrequencySweep.time")
+    input_acceleration = np.loadtxt(motion / "FrequencySweep.acc") * motion_factor
+    base = np.interp(time, input_time, input_acceleration)
+    surface = base + np.interp(time, times, relative)
+
+    frequency = np.fft.rfftfreq(len(time), RECORDER_DT)
+    base_amplitude = np.abs(np.fft.rfft(base))
+    surface_amplitude = np.abs(np.fft.rfft(surface))
+
+    # The first 20 seconds of shaking cover the lower part of the sweep.
+    band = (frequency >= 0.5) & (frequency <= 11.0)
+    amplification = surface_amplitude[band] / base_amplitude[band]
+    frequency = frequency[band]
+    peak = np.argmax(amplification)
+    print(f"Peak amplification = {amplification[peak]:.2f} at {frequency[peak]:.2f} Hz")
+    # --8<-- [end:amplification]
+
+    # --8<-- [start:loop]
+    with results["column"].open() as response:
+        centers = response.mesh(0).cell_centers().points
+        cell = int(np.argmin(np.abs(centers[:, 2] + 5.25)))
+        # Components are ordered xx, yy, zz, xy, yz, zx.
+        stress = np.asarray(response.cell_history("stress3D6", cell))[:, 5]
+        strain = np.asarray(response.cell_history("strain3D6", cell))[:, 5]
+    strain_percent = 100 * strain
+    print(f"Peak shear strain = {np.max(np.abs(strain_percent)):.4f}%")
+    # --8<-- [end:loop]

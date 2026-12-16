@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, Iterable
 
 import numpy as np
 
@@ -101,7 +101,7 @@ class ElementRegion(RegionBase):
 
     __doc_controls__ = {
         "show_docstring_attributes": True,
-        "members": ["__init__", "get_type"],
+        "members": ["__init__", "get_type", "add_nodes"],
     }
 
     def __init__(self, damping: Damping = None, **kwargs):
@@ -124,6 +124,7 @@ class ElementRegion(RegionBase):
         self.elements = []
         self.element_range = []
         self.element_only = False
+        self._additional_nodes: set[int] = set()
 
         if kwargs:
             if "elements" in kwargs and "element_range" in kwargs:
@@ -143,6 +144,50 @@ class ElementRegion(RegionBase):
             self.elements = list(elements) if elements is not None else []
             self.element_range = list(element_range) if element_range is not None else []
             self.element_only = bool(element_only)
+
+    @property
+    def additional_nodes(self) -> tuple[int, ...]:
+        """Extra node tags for the nodal mass term of Rayleigh damping."""
+        return tuple(sorted(self._additional_nodes))
+
+    def add_nodes(self, node_tags: Iterable[int]) -> None:
+        """Include additional nodal masses in this region's Rayleigh damping.
+
+        Args:
+            node_tags: Assembled node tags, such as diaphragm master nodes.
+                Repeated tags are included once.
+
+        Raises:
+            ValueError: If this region is element-only or a tag is not an integer.
+
+        Example:
+            region.add_nodes([97, 98])
+        """
+        if self.element_only:
+            raise ValueError("An element-only region cannot include additional nodes")
+        tags = list(node_tags)
+        if any(isinstance(tag, bool) or not isinstance(tag, (int, np.integer)) for tag in tags):
+            raise ValueError("Node tags must be integers")
+        self._additional_nodes.update(map(int, tags))
+
+    def rayleigh_nodes(self, start_tag: int, count: int) -> tuple[int, ...]:
+        """Validate the extra node tags before exporting a Rayleigh region.
+
+        Args:
+            start_tag: First node tag in the assembled mesh.
+            count: Number of assembled nodes.
+
+        Returns:
+            Unique additional node tags in ascending order.
+
+        Raises:
+            ValueError: If any node is outside the assembled mesh.
+        """
+        tags = self.additional_nodes
+        for tag in tags:
+            if not start_tag <= tag < start_tag + count:
+                raise ValueError(f"Region {self.tag} references unknown node {tag}")
+        return tags
 
     def to_tcl(self) -> str:
         """Render this element region as OpenSees Tcl commands.

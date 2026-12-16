@@ -7,351 +7,207 @@
 
 # femora-colab-input: examples/inputs/motions/ricker_surface.acc
 # femora-colab-input: examples/inputs/motions/ricker_surface.time
-# femora-postprocess: examples/site_response/deconvolved_ricker_site_response_postprocess.py
-
 # %% [markdown]
-# # Deconvolved Ricker-Wave Site Response
-#
-# Start from a target surface acceleration, deconvolve it through an elastic
-# layered profile, and apply the resulting base motion to a Femora model.
+# # Deconvolved Ricker-wave site response
+# Find the base motion that produces a prescribed pulse at the surface.
+# Use metres, kilonewtons, tonnes and seconds.
 
 # %%
-"""Run elastic site response using a deconvolved Ricker-wave base motion."""
-
-from __future__ import annotations
-
-import os
-from pathlib import Path
-
+# --8<-- [start:soil]
+import femora as fm
 import numpy as np
-
-from femora import Model, runtime
 from femora.tools.transferFunction import TimeHistory, TransferFunction
 from femora.utils.paths import motions_dir
 
+model = fm.Model(model_name="ricker")
+g = 9.81
+nu = 0.3
+f1, f2 = 2.76, 13.84
+ratio = 0.03
+damping = model.damping.frequency_rayleigh(
+    user_name="soil_damping", f1=f1, f2=f2, damping_factor=ratio,
+)
+region = model.region.element(user_name="soil", damping=damping)
 
-# --8<-- [start:configuration]
-OUTPUT_DIR = Path("example_outputs") / "deconvolved_ricker_site_response"
-RESULTS_DIR = OUTPUT_DIR / "results"
-MOTIONS_OUTPUT_DIR = OUTPUT_DIR / "motions"
-OPENSEES = os.environ.get("FEMORA_OPENSEES")
-PLOT_MODEL = False
-
-COLUMN_WIDTH = 1.0
-COLUMN_DEPTH = 18.0
-GRAVITY = 9.81
-DYNAMIC_DT = 0.001
-DYNAMIC_FINAL_TIME = 5.0
-
-LAYERS = [
-    {
-        "name": "dense_ottawa_lower",
-        "shear_modulus": 145.0e6,
-        "unit_weight": 19.9,
-        "poisson_ratio": 0.3,
-        "thickness": 2.6,
-        "element_size": 1.3,
-    },
-    {
-        "name": "dense_ottawa_middle",
-        "shear_modulus": 145.0e6,
-        "unit_weight": 19.9,
-        "poisson_ratio": 0.3,
-        "thickness": 2.4,
-        "element_size": 1.2,
-    },
-    {
-        "name": "dense_ottawa_upper",
-        "shear_modulus": 145.0e6,
-        "unit_weight": 19.9,
-        "poisson_ratio": 0.3,
-        "thickness": 5.0,
-        "element_size": 1.0,
-    },
-    {
-        "name": "loose_ottawa",
-        "shear_modulus": 75.0e6,
-        "unit_weight": 19.1,
-        "poisson_ratio": 0.3,
-        "thickness": 6.0,
-        "element_size": 0.5,
-    },
-    {
-        "name": "dense_monterey",
-        "shear_modulus": 42.0e6,
-        "unit_weight": 19.8,
-        "poisson_ratio": 0.3,
-        "thickness": 2.0,
-        "element_size": 0.5,
-    },
+# From base to surface: name, shear modulus (kPa), unit weight (kN/m³),
+# thickness (m), number of elements.
+layers = [
+    ("dense_ottawa_lower", 145_000, 19.9, 2.6, 2),
+    ("dense_ottawa_middle", 145_000, 19.9, 2.4, 2),
+    ("dense_ottawa_upper", 145_000, 19.9, 5.0, 5),
+    ("loose_ottawa", 75_000, 19.1, 6.0, 12),
+    ("dense_monterey", 42_000, 19.8, 2.0, 4),
 ]
-# --8<-- [end:configuration]
-
+# --8<-- [end:soil]
 
 # %% [markdown]
-# ## Deconvolve the target surface motion
-#
-# The analytical profile maps base motion to surface motion. Deconvolution
-# applies the inverse of that transfer function to obtain the required input.
+# ## Calculate the base motion
 
 # %%
-# --8<-- [start:deconvolution]
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-MOTIONS_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-motion_directory = motions_dir()
-target_surface_motion = TimeHistory.load(
-    acc_file=str(motion_directory / "ricker_surface.acc"),
-    time_file=str(motion_directory / "ricker_surface.time"),
+# --8<-- [start:motion]
+motions = motions_dir()
+pulse = TimeHistory.load(
+    acc_file=str(motions / "ricker_surface.acc"),
+    time_file=str(motions / "ricker_surface.time"),
     unit_in_g=True,
-    gravity=GRAVITY,
 )
 
-analytical_profile = [
-    {
-        "h": 2.0,
-        "vs": 144.2535646321813,
-        "rho": 19.8 * 1_000.0 / GRAVITY,
-        "damping": 0.03,
-        "damping_type": "rayleigh",
-        "f1": 2.76,
-        "f2": 13.84,
-    },
-    {
-        "h": 6.0,
-        "vs": 196.2675276462639,
-        "rho": 19.1 * 1_000.0 / GRAVITY,
-        "damping": 0.03,
-        "damping_type": "rayleigh",
-        "f1": 2.76,
-        "f2": 13.84,
-    },
-    {
-        "h": 10.0,
-        "vs": 262.5199305117452,
-        "rho": 19.9 * 1_000.0 / GRAVITY,
-        "damping": 0.03,
-        "damping_type": "rayleigh",
-        "f1": 2.76,
-        "f2": 13.84,
-    },
-]
-rock = {"vs": 8_000.0, "rho": 2_000.0, "damping": 0.0}
-transfer_function = TransferFunction(
-    soil_profile=analytical_profile,
-    rock=rock,
+# The transfer function reads the layers from the surface down.
+profile = []
+for name, shear, weight, thickness, count in reversed(layers):
+    density = weight / g
+    profile.append({
+        "h": thickness, "vs": np.sqrt(shear / density), "rho": density * 1000,
+        "damping": ratio, "damping_type": "rayleigh", "f1": f1, "f2": f2,
+    })
+
+transfer = TransferFunction(
+    soil_profile=profile,
+    rock={"vs": 8000.0, "rho": 2000.0, "damping": 0.0},
     f_max=50.0,
 )
-base_motion, aligned_target_motion, _ = transfer_function.deconvolve(
-    target_surface_motion,
-    return_all=True,
-)
-
-base_acceleration_file = MOTIONS_OUTPUT_DIR / "ricker_base.acc"
-base_time_file = MOTIONS_OUTPUT_DIR / "ricker_base.time"
-target_acceleration_file = MOTIONS_OUTPUT_DIR / "ricker_surface_aligned.acc"
-target_time_file = MOTIONS_OUTPUT_DIR / "ricker_surface_aligned.time"
-
-np.savetxt(base_acceleration_file, base_motion.acceleration, fmt="%.10e")
-np.savetxt(base_time_file, base_motion.time, fmt="%.10e")
-np.savetxt(
-    target_acceleration_file,
-    aligned_target_motion.acceleration,
-    fmt="%.10e",
-)
-np.savetxt(target_time_file, aligned_target_motion.time, fmt="%.10e")
-# --8<-- [end:deconvolution]
-
+base, target, _ = transfer.deconvolve(pulse, return_all=True)
+# --8<-- [end:motion]
 
 # %% [markdown]
-# ## Build the layered column
+# ## Build the column from the base up
 
 # %%
-# --8<-- [start:model-and-mesh]
-model = Model(
-    model_name="deconvolved_ricker_site_response",
-    model_path=str(OUTPUT_DIR.resolve()),
-)
-model.set_results_folder(RESULTS_DIR.resolve().as_posix())
-
-rayleigh_damping = model.damping.frequency_rayleigh(
-    user_name="soil_damping",
-    f1=2.76,
-    f2=13.84,
-    damping_factor=0.03,
-)
-soil_region = model.region.element(
-    user_name="soil_column",
-    damping=rayleigh_damping,
-)
-
-z_bottom = -COLUMN_DEPTH
-layer_names = []
-for layer in LAYERS:
-    density_si = layer["unit_weight"] * 1_000.0 / GRAVITY
-    density = density_si / 1_000.0
-    young_modulus = (
-        2.0
-        * layer["shear_modulus"]
-        * (1.0 + layer["poisson_ratio"])
-        / 1_000.0
+# --8<-- [start:mesh]
+bottom = -18.0
+for name, shear, weight, thickness, count in layers:
+    soil = model.material.nd.elastic_isotropic(
+        user_name=name, E=2 * shear * (1 + nu), nu=nu, rho=weight / g,
     )
-    material = model.material.nd.elastic_isotropic(
-        user_name=f"{layer['name']}_material",
-        E=young_modulus,
-        nu=layer["poisson_ratio"],
-        rho=density,
-    )
-    element = model.element.brick.std(
-        ndof=3,
-        material=material,
-        b1=0.0,
-        b2=0.0,
-        b3=-GRAVITY * density,
-    )
+    brick = model.element.brick.std(ndof=3, material=soil, b3=-weight)
     model.meshpart.volume.uniform_rectangular_grid(
-        user_name=layer["name"],
-        element=element,
-        region=soil_region,
-        x_min=0.0,
-        x_max=COLUMN_WIDTH,
-        y_min=0.0,
-        y_max=COLUMN_WIDTH,
-        z_min=z_bottom,
-        z_max=z_bottom + layer["thickness"],
-        nx=1,
-        ny=1,
-        nz=round(layer["thickness"] / layer["element_size"]),
+        user_name=name, element=brick, region=region,
+        x_min=0, x_max=1, nx=1,
+        y_min=0, y_max=1, ny=1,
+        z_min=bottom, z_max=bottom + thickness, nz=count,
     )
-    layer_names.append(layer["name"])
-    z_bottom += layer["thickness"]
+    bottom += thickness
 
-if abs(z_bottom) > 1.0e-9:
-    raise RuntimeError(f"Layer thicknesses terminate at z={z_bottom}, expected z=0")
-# --8<-- [end:model-and-mesh]
-
-
-# %% [markdown]
-# ## Assemble, constrain, and excite the model
-
-# %%
-# --8<-- [start:assembly-loading-and-output]
-model.assembler.create_section(
-    meshparts=layer_names,
-    num_partitions=0,
-    merge_points=True,
-)
-model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
-
-model.constraint.mp.laminar_boundary(
-    bounds=(-COLUMN_DEPTH + 0.1, 0.0),
-    dofs=[1, 2, 3],
-    direction=3,
-)
-model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1.0e-6)
-
-base_time_series = model.time_series.path(
-    filePath=base_acceleration_file.resolve().as_posix(),
-    fileTime=base_time_file.resolve().as_posix(),
-    factor=GRAVITY,
-)
-uniform_excitation = model.pattern.uniform_excitation(
-    dof=1,
-    time_series=base_time_series,
-)
-response_recorder = model.recorder.vtkhdf(
-    file_base_name="site_response.vtkhdf",
-    resp_types=["accel", "disp", "vel"],
-    delta_t=DYNAMIC_DT,
-)
-# --8<-- [end:assembly-loading-and-output]
-
+names = [layer[0] for layer in layers]
+model.assembler.create_section(meshparts=names)
+model.assembler.assemble()
+model.constraint.mp.laminar_boundary(bounds=(-17.9, 0.0), dofs=[1, 2, 3], direction=3)
+model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1e-6)
+# --8<-- [end:mesh]
 
 # %% [markdown]
-# ## Define and run the staged analysis
+# ## Apply the calculated acceleration along x
 
 # %%
-# --8<-- [start:analysis-and-process]
-constraint_handler = model.analysis.constraint.transformation()
-numberer = model.analysis.numberer.rcm()
-system = model.analysis.system.bandgeneral()
-algorithm = model.analysis.algorithm.linear()
-test = model.analysis.test.normunbalance(tol=1.0e-8, max_iter=10)
-
-newmark_gamma = 0.6
-newmark_beta = (newmark_gamma + 0.5) ** 2 / 4.0
-gravity_integrator = model.analysis.integrator.newmark(
-    gamma=newmark_gamma,
-    beta=newmark_beta,
+# --8<-- [start:loading]
+series = model.time_series.path(
+    time=base.time.tolist(), values=base.acceleration.tolist(), factor=g,
 )
-dynamic_integrator = model.analysis.integrator.newmark(
-    gamma=0.5,
-    beta=0.25,
-)
-gravity_analysis = model.analysis.transient(
-    name="gravity",
-    constraint_handler=constraint_handler,
-    numberer=numberer,
-    system=system,
-    algorithm=algorithm,
-    test=test,
-    integrator=gravity_integrator,
-    dt=1.0,
-    num_steps=30,
-)
-dynamic_analysis = model.analysis.transient(
-    name="ricker_wave",
-    constraint_handler=constraint_handler,
-    numberer=numberer,
-    system=system,
-    algorithm=algorithm,
-    test=test,
-    integrator=dynamic_integrator,
-    dt=DYNAMIC_DT,
-    final_time=DYNAMIC_FINAL_TIME,
-)
-
-model.process.add_step(gravity_analysis, "Establish gravity")
-model.process.add_step(uniform_excitation, "Apply the deconvolved base motion")
-model.process.add_step(response_recorder, "Record the column response")
-model.process.add_step(model.actions.set_time(0.0), "Reset pseudo-time")
-model.process.add_step(dynamic_analysis, "Run the Ricker-wave analysis")
-# --8<-- [end:analysis-and-process]
-
+excitation = model.pattern.uniform_excitation(dof=1, time_series=series)
+# --8<-- [end:loading]
 
 # %% [markdown]
-# ## Export and optionally execute
+# ## Record the column response
 
 # %%
-# --8<-- [start:export-and-run]
-tcl_file = OUTPUT_DIR / "deconvolved_ricker_site_response.tcl"
-model.export_to_tcl(
-    filename=str(tcl_file.resolve()),
-    progress_callback=lambda *_: None,
+# --8<-- [start:recorder]
+dt = 0.001
+recorder = model.recorder.vtkhdf(
+    name="column", resp_types=["accel", "disp", "vel"], delta_t=dt,
 )
-
-print("\nDeconvolved Ricker-wave site response")
-print(f"  Nodes:          {model.assembled_mesh.n_points}")
-print(f"  Elements:       {model.assembled_mesh.n_cells}")
-print(f"  Base samples:   {base_motion.time.size}")
-print(f"  Base motion:    {base_acceleration_file.resolve()}")
-print(f"  Tcl model:      {tcl_file.resolve()}")
-
-if OPENSEES is None:
-    print("  Solver:         not run (set FEMORA_OPENSEES to run OpenSees)")
-else:
-    runtime.run(
-        tcl_file,
-        executable=OPENSEES,
-        cwd=OUTPUT_DIR.resolve(),
-    )
-    print("  Solver:         completed")
-# --8<-- [end:export-and-run]
-
+# --8<-- [end:recorder]
 
 # %% [markdown]
-# ## Optional visualization
+# ## Establish gravity and shake the column
 
 # %%
-if PLOT_MODEL:
-    model.assembler.plot(show_edges=True, scalars="MaterialTag")
+# --8<-- [start:analysis]
+gravity = model.analysis.gravity()
+shaking = model.analysis.dynamic(final_time=5.0, scheme="implicit", dt=dt)
+
+model.process.add_step(gravity, "Establish gravity")
+model.process.add_step(excitation, "Apply the base motion")
+model.process.add_step(recorder, "Record the column response")
+model.process.add_step(shaking, "Shake the column")
+results = model.run()
+# --8<-- [end:analysis]
+
+# %% [markdown]
+# ## Compare absolute surface acceleration with the target
+
+# %%
+# --8<-- [start:results]
+with results.open() as response:
+    top = response.nearest_point((0, 0, 0), tolerance=1e-6)
+    time = np.asarray(response.times)
+    relative = np.asarray(response.point_history("acceleration", top, component="x"))
+
+base_g = np.interp(time, base.time, base.acceleration, left=0, right=0)
+surface_g = relative / g + base_g
+target_g = np.interp(time, target.time, target.acceleration, left=0, right=0)
+active = time <= target.time[-1]
+error = surface_g[active] - target_g[active]
+relative_rms = np.linalg.norm(error) / np.linalg.norm(target_g[active])
+print(f"Peak surface acceleration = {np.max(np.abs(surface_g)):.3f} g")
+print(f"Normalized RMS error = {relative_rms:.2%}")
+# --8<-- [end:results]
+
+# %% [markdown]
+# ## Plot the motions (optional)
+
+# %%
+# --8<-- [start:plots]
+WRITE_PLOTS = False
+if WRITE_PLOTS:
+    import matplotlib.pyplot as plt
+
+    for name, values, label in [
+        ("deconvolved-motion", base_g, "Base"),
+        ("surface-response-comparison", surface_g, "Femora"),
+    ]:
+        fig, ax = plt.subplots(figsize=(8, 3), layout="constrained")
+        ax.plot(time[active], values[active], label=label)
+        ax.plot(time[active], target_g[active], "--", label="Target")
+        ax.set(xlabel="Time (s)", ylabel="Acceleration (g)")
+        ax.legend()
+        fig.savefig(results.output_dir / f"{name}.png", dpi=160)
+        plt.close(fig)
+# --8<-- [end:plots]
+
+# %% [markdown]
+# ## Animate the horizontal motion (optional)
+
+# %%
+# --8<-- [start:movie]
+WRITE_MOVIE = False
+if WRITE_MOVIE:
+    import imageio_ffmpeg
+    import matplotlib.pyplot as plt
+    from matplotlib.animation import FFMpegWriter
+    from matplotlib.collections import PolyCollection
+
+    # Draw a vertical section through the column during the pulse.
+    with results.open() as response:
+        mesh = response.mesh()
+        points = mesh.points
+        faces = [mesh.get_cell(i).point_ids for i in range(mesh.n_cells)]
+        front = np.asarray(faces)[:, [0, 1, 5, 4]]
+        z = mesh.cell_centers().points[:, 2]
+        colors = np.array(["#315c6d", "#c59652", "#b65f3a"])[np.digitize(z, [-8, -2])]
+        fig, ax = plt.subplots(figsize=(4, 6), layout="constrained")
+        column = PolyCollection([], facecolors=colors, edgecolors="black", linewidths=0.6)
+        ax.add_collection(column)
+        ax.set(xlim=(-1, 2), ylim=(-18, 0), aspect="equal", ylabel="Elevation (m)")
+        ax.set_xticks([])
+        plt.rcParams["animation.ffmpeg_path"] = imageio_ffmpeg.get_ffmpeg_exe()
+        writer = FFMpegWriter(fps=40)
+        with writer.saving(fig, str(results.output_dir / "response.mp4"), dpi=100):
+            for step in np.flatnonzero((time >= 1.7) & (time <= 2.35))[::2]:
+                displacement = np.concatenate(list(response.iter_blocks("displacement", step=int(step))))
+                section = points[:, [0, 2]].copy()
+                section[:, 0] += 150 * displacement[:, 0]
+                column.set_verts(section[front])
+                ax.set_title(f"{time[step]:.3f} s")
+                writer.grab_frame()
+        plt.close(fig)
+# --8<-- [end:movie]

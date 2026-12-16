@@ -7,319 +7,181 @@
 
 # femora-colab-input: examples/inputs/motions/FrequencySweep.acc
 # femora-colab-input: examples/inputs/motions/FrequencySweep.time
-# femora-postprocess: examples/site_response/layered_elastic_soil_column_postprocess.py
-
 # %% [markdown]
-# # Layered Elastic Soil Column
-#
-# Build a five-mesh-part, three-stratum soil column, apply a frequency-sweep
-# base excitation, and record the transient response in VTKHDF format.
+# # Layered elastic soil column
+# Shake an 18 m column and find which frequencies the soil amplifies.
 
 # %%
-"""Run a layered elastic site-response model with the current Femora API."""
-
-from __future__ import annotations
-
-import os
+# --8<-- [start:configuration]
 from pathlib import Path
 
-from femora import Model, runtime
-from femora.utils.paths import motions_dir
-
-
-# --8<-- [start:configuration]
-OUTPUT_DIR = Path("example_outputs") / "layered_elastic_soil_column"
-RESULTS_DIR = OUTPUT_DIR / "results"
-OPENSEES = os.environ.get("FEMORA_OPENSEES")
-PLOT_MODEL = False
+import femora as fm
+import numpy as np
 
 COLUMN_WIDTH = 1.0
 COLUMN_DEPTH = 18.0
 GRAVITY = 9.81
-MOTION_SCALE = GRAVITY
-DYNAMIC_DT = 0.001
-DYNAMIC_FINAL_TIME = 50.0
+RECORD_DT = 0.001
+FINAL_TIME = 50.0
+RECORDER_DT = 0.002
+DAMPING = dict(f1=2.76, f2=13.84, damping_factor=0.03)
+POISSON = 0.3
 
+# From base to surface: name, G (Pa), unit weight (kN/m³), thickness (m), cell height (m).
 LAYERS = [
-    {
-        "name": "dense_ottawa_lower",
-        "shear_modulus": 145.0e6,
-        "unit_weight": 19.9,
-        "poisson_ratio": 0.3,
-        "thickness": 2.6,
-        "element_size": 1.3,
-    },
-    {
-        "name": "dense_ottawa_middle",
-        "shear_modulus": 145.0e6,
-        "unit_weight": 19.9,
-        "poisson_ratio": 0.3,
-        "thickness": 2.4,
-        "element_size": 1.2,
-    },
-    {
-        "name": "dense_ottawa_upper",
-        "shear_modulus": 145.0e6,
-        "unit_weight": 19.9,
-        "poisson_ratio": 0.3,
-        "thickness": 5.0,
-        "element_size": 1.0,
-    },
-    {
-        "name": "loose_ottawa",
-        "shear_modulus": 75.0e6,
-        "unit_weight": 19.1,
-        "poisson_ratio": 0.3,
-        "thickness": 6.0,
-        "element_size": 0.5,
-    },
-    {
-        "name": "dense_monterey",
-        "shear_modulus": 42.0e6,
-        "unit_weight": 19.8,
-        "poisson_ratio": 0.3,
-        "thickness": 2.0,
-        "element_size": 0.5,
-    },
+    ("dense_ottawa_lower", 145.0e6, 19.9, 2.6, 1.3),
+    ("dense_ottawa_middle", 145.0e6, 19.9, 2.4, 1.2),
+    ("dense_ottawa_upper", 145.0e6, 19.9, 5.0, 1.0),
+    ("loose_ottawa", 75.0e6, 19.1, 6.0, 0.5),
+    ("dense_monterey", 42.0e6, 19.8, 2.0, 0.5),
 ]
 # --8<-- [end:configuration]
 
-
 # %% [markdown]
-# ## Create the model and damping region
-#
-# The example uses kN, m, and s. Material stiffness and density are converted
-# from SI values before they are passed to OpenSees.
-
-# %%
-# --8<-- [start:model-and-damping]
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-model = Model(
-    model_name="layered_elastic_soil_column",
-    model_path=str(OUTPUT_DIR.resolve()),
-)
-model.set_results_folder(RESULTS_DIR.resolve().as_posix())
-
-rayleigh_damping = model.damping.frequency_rayleigh(
-    user_name="soil_damping",
-    f1=2.76,
-    f2=13.84,
-    damping_factor=0.03,
-)
-soil_region = model.region.element(
-    user_name="soil_column",
-    damping=rayleigh_damping,
-)
-# --8<-- [end:model-and-damping]
-
-
-# %% [markdown]
-# ## Build the layered column
-#
-# Each layer owns its material, brick-element definition, and mesh part. The
-# layer table drives the complete profile from the base upward.
+# ## Build the layers from the base up
+# Convert the shear modulus from Pa to kPa for a consistent kN, m, s system.
 
 # %%
 # --8<-- [start:layered-mesh]
-z_bottom = -COLUMN_DEPTH
-layer_names = []
+model = fm.Model(model_name="layered_elastic_soil_column")
+damping = model.damping.frequency_rayleigh(user_name="soil_damping", **DAMPING)
+region = model.region.element(user_name="soil", damping=damping)
 
-for layer in LAYERS:
-    name = layer["name"]
-    shear_modulus = layer["shear_modulus"]
-    unit_weight = layer["unit_weight"]
-    poisson_ratio = layer["poisson_ratio"]
-    thickness = layer["thickness"]
-    element_size = layer["element_size"]
-
-    density_si = unit_weight * 1_000.0 / GRAVITY
-    shear_velocity = (shear_modulus / density_si) ** 0.5
-    young_modulus_si = 2.0 * shear_modulus * (1.0 + poisson_ratio)
-
-    # Convert Pa to kPa and kg/m^3 to Mg/m^3 for the kN-m-s unit system.
-    young_modulus = young_modulus_si / 1_000.0
-    density = density_si / 1_000.0
-
-    print(f"{name:24s} Vs = {shear_velocity:7.2f} m/s")
-
+bottom = -COLUMN_DEPTH
+for name, shear_modulus, unit_weight, thickness, size in LAYERS:
+    top = bottom + thickness
+    density = unit_weight / GRAVITY
+    young_modulus = 2 * shear_modulus * (1 + POISSON) / 1000  # kPa
     material = model.material.nd.elastic_isotropic(
-        user_name=f"{name}_material",
+        user_name=name,
         E=young_modulus,
-        nu=poisson_ratio,
+        nu=POISSON,
         rho=density,
     )
-    element = model.element.brick.std(
-        ndof=3,
-        material=material,
-        b1=0.0,
-        b2=0.0,
-        b3=-GRAVITY * density,
-    )
-
-    number_of_elements = round(thickness / element_size)
+    element = model.element.brick.ssp(ndof=3, material=material, b3=-GRAVITY * density)
     model.meshpart.volume.uniform_rectangular_grid(
-        user_name=name,
-        element=element,
-        region=soil_region,
-        x_min=0.0,
-        x_max=COLUMN_WIDTH,
-        y_min=0.0,
-        y_max=COLUMN_WIDTH,
-        z_min=z_bottom,
-        z_max=z_bottom + thickness,
-        nx=1,
-        ny=1,
-        nz=number_of_elements,
+        user_name=name, element=element, region=region,
+        x_min=0.0, x_max=COLUMN_WIDTH,
+        y_min=0.0, y_max=COLUMN_WIDTH,
+        z_min=bottom, z_max=top,
+        nx=1, ny=1, nz=round(thickness / size),
     )
-    layer_names.append(name)
-    z_bottom += thickness
-
-if abs(z_bottom) > 1.0e-9:
-    raise RuntimeError(f"Layer thicknesses terminate at z={z_bottom}, expected z=0")
+    bottom = top
 # --8<-- [end:layered-mesh]
 
-
 # %% [markdown]
-# ## Assemble and constrain the column
-#
-# The assembly merges coincident layer boundaries. Laminar constraints tie
-# nodes at each elevation, and the base is fixed in all translational DOFs.
+# ## Join the layers and fix the base
 
 # %%
 # --8<-- [start:assembly-and-constraints]
-model.assembler.create_section(
-    meshparts=layer_names,
-    num_partitions=0,
-    merge_points=True,
-)
-model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
-
+layer_names = [layer[0] for layer in LAYERS]
+model.assembler.create_section(meshparts=layer_names)
+model.assembler.assemble()
 model.constraint.mp.laminar_boundary(
-    bounds=(-COLUMN_DEPTH + 0.1, 0.0),
-    dofs=[1, 2, 3],
-    direction=3,
+    bounds=(-COLUMN_DEPTH + 0.1, 0.0), dofs=[1, 2, 3], direction=3,
 )
-model.constraint.sp.fix_macro_z_min(
-    dofs=[1, 1, 1],
-    tol=1.0e-6,
-)
+model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1e-6)
 # --8<-- [end:assembly-and-constraints]
 
-
 # %% [markdown]
-# ## Define excitation and output
-#
-# The acceleration and time files form one nonuniform Path time series. A
-# uniform-excitation pattern applies it in the global x direction.
+# ## Loading
 
 # %%
-# --8<-- [start:excitation-and-output]
-motion_directory = motions_dir()
-excitation = model.time_series.path(
-    filePath=(motion_directory / "FrequencySweep.acc").resolve().as_posix(),
-    fileTime=(motion_directory / "FrequencySweep.time").resolve().as_posix(),
-    factor=MOTION_SCALE,
-)
-uniform_excitation = model.pattern.uniform_excitation(
-    dof=1,
-    time_series=excitation,
-)
+# --8<-- [start:loading]
+# The script and notebook use the same input files in examples/inputs.
+folder = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
+motion = folder.parent / "inputs" / "motions"
+if not motion.is_dir():  # Notebook launched from the repository root
+    motion = folder / "examples" / "inputs" / "motions"
 
-response_recorder = model.recorder.vtkhdf(
-    file_base_name="site_response.vtkhdf",
-    resp_types=["accel", "disp", "vel"],
-    delta_t=0.01,
+sweep = model.time_series.path(
+    filePath=(motion / "FrequencySweep.acc").as_posix(),
+    fileTime=(motion / "FrequencySweep.time").as_posix(),
+    factor=GRAVITY,
 )
-# --8<-- [end:excitation-and-output]
-
+excitation = model.pattern.uniform_excitation(dof=1, time_series=sweep)
+# --8<-- [end:loading]
 
 # %% [markdown]
-# ## Define the staged analyses
-#
-# Gravity is established first with large transient steps. Femora then resets
-# pseudo-time and runs the frequency-sweep excitation with a smaller time step.
+# ## Recorders
 
 # %%
-# --8<-- [start:analyses-and-process]
-constraint_handler = model.analysis.constraint.transformation()
-numberer = model.analysis.numberer.rcm()
-system = model.analysis.system.bandgeneral()
-algorithm = model.analysis.algorithm.linear()
-test = model.analysis.test.normunbalance(tol=1.0e-8, max_iter=10)
-
-newmark_gamma = 0.6
-newmark_beta = (newmark_gamma + 0.5) ** 2 / 4.0
-integrator = model.analysis.integrator.newmark(
-    gamma=newmark_gamma,
-    beta=newmark_beta,
+# --8<-- [start:record]
+recorder = model.recorder.vtkhdf(
+    name="column", file_base_name="column.vtkhdf", resp_types=["accel"], delta_t=RECORDER_DT,
 )
-
-gravity_analysis = model.analysis.transient(
-    name="gravity",
-    constraint_handler=constraint_handler,
-    numberer=numberer,
-    system=system,
-    algorithm=algorithm,
-    test=test,
-    integrator=integrator,
-    dt=1.0,
-    num_steps=30,
+fields = model.recorder.vtkhdf(
+    name="site_response", resp_types=["accel", "disp", "vel"], delta_t=0.01,
 )
-dynamic_analysis = model.analysis.transient(
-    name="frequency_sweep",
-    constraint_handler=constraint_handler,
-    numberer=numberer,
-    system=system,
-    algorithm=algorithm,
-    test=test,
-    integrator=integrator,
-    dt=DYNAMIC_DT,
-    final_time=DYNAMIC_FINAL_TIME,
-)
-
-model.process.add_step(gravity_analysis, "Establish gravity")
-model.process.add_step(uniform_excitation, "Apply the base excitation")
-model.process.add_step(response_recorder, "Record the column response")
-model.process.add_step(model.actions.set_time(0.0), "Reset pseudo-time")
-model.process.add_step(dynamic_analysis, "Run the site-response analysis")
-# --8<-- [end:analyses-and-process]
-
+# --8<-- [end:record]
 
 # %% [markdown]
-# ## Export and optionally execute
+# ## Steps and analysis
 
 # %%
-# --8<-- [start:export-and-run]
-tcl_file = OUTPUT_DIR / "layered_elastic_soil_column.tcl"
-model.export_to_tcl(
-    filename=str(tcl_file.resolve()),
-    progress_callback=lambda *_: None,
-)
+# --8<-- [start:steps]
+model.process.add_step(model.analysis.gravity(), "The column at rest under its weight")
+model.process.add_step(excitation, "The base sweep")
+model.process.add_step(recorder, "Record the accelerations")
+# --8<-- [end:steps]
+if __name__ == "__main__":
+    # --8<-- [start:run]
+    model.process.add_step(fields, "Record the column deformation")
+    model.process.add_step(model.analysis.dynamic(final_time=FINAL_TIME), "Shake")
 
-print("\nLayered elastic soil column")
-print(f"  Nodes:       {model.assembled_mesh.n_points}")
-print(f"  Elements:    {model.assembled_mesh.n_cells}")
-print(f"  Tcl model:   {tcl_file.resolve()}")
+    results = model.run()
+    # --8<-- [end:run]
 
-if OPENSEES is None:
-    print("  Solver:      not run (set FEMORA_OPENSEES to run OpenSees)")
-else:
-    runtime.run(
-        tcl_file,
-        executable=OPENSEES,
-        cwd=OUTPUT_DIR.resolve(),
-    )
-    print("  Solver:      completed")
-# --8<-- [end:export-and-run]
+    # Recover absolute acceleration at the surface.
+    # --8<-- [start:surface]
+    with results["column"].open() as response:
+        top = response.nearest_point((0.0, 0.0, 0.0), tolerance=1e-6)
+        times = response.times
+        relative = response.point_history("acceleration", top, component="x")
 
+    base_time = np.loadtxt(motion / "FrequencySweep.time")
+    base_acceleration = GRAVITY * np.loadtxt(motion / "FrequencySweep.acc")
+    absolute = relative + np.interp(times, base_time, base_acceleration)
+    print(f"Peak surface acceleration = {np.max(np.abs(absolute)):.3f} m/s²")
+    # --8<-- [end:surface]
+
+    # Resample the relative response before adding the input on the same grid.
+    # --8<-- [start:transfer]
+    time = np.arange(RECORDER_DT, FINAL_TIME, RECORDER_DT)
+    base = np.interp(time, base_time, base_acceleration)
+    surface = np.interp(time, times, relative) + base
+    frequency = np.fft.rfftfreq(time.size, d=RECORDER_DT)
+    base_amplitude = np.abs(np.fft.rfft(base))
+    surface_amplitude = np.abs(np.fft.rfft(surface))
+
+    # Ignore frequencies where the sweep has negligible energy.
+    keep = base_amplitude > 0.001 * base_amplitude.max()
+    frequency = frequency[keep]
+    amplification = surface_amplitude[keep] / base_amplitude[keep]
+    peak = np.argmax(amplification)
+    print(f"Strongest amplification = {amplification[peak]:.1f} at {frequency[peak]:.2f} Hz")
+    # --8<-- [end:transfer]
 
 # %% [markdown]
-# ## Optional visualization
+# ## Create a deformation video (optional)
+# Set WRITE_VIDEO to True to save the movie from the recorded displacement field.
 
 # %%
-if PLOT_MODEL:
-    model.assembler.plot(
-        show_edges=True,
-        scalars="MaterialTag",
-    )
+# --8<-- [start:video]
+WRITE_VIDEO = False
+if __name__ == "__main__" and WRITE_VIDEO:
+    with results["site_response"].open() as response:
+        # Color each element by the elevation of its center.
+        mesh = response.mesh()
+        elevation = mesh.cell_centers().points[:, 2]
+        mesh.cell_data["Soil layer"] = np.digitize(elevation, [-8.0, -2.0])
+
+        movie = response.deformation_renderer()
+        movie.deform_by("displacement", scale=15)
+        movie.color_by(
+            "Soil layer", location="cell", categories=True,
+            cmap=["#315c6d", "#c59652", "#b65f3a"], show_scalar_bar=False,
+        )
+        movie.set_view(background="#f6f4ef")
+        movie.write(results.output_dir / "response.mp4", stride=2, frame_rate=50)
+# --8<-- [end:video]

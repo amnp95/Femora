@@ -246,3 +246,16 @@ def test_submanager_clear(mesh_maker):
     am.clear()
     assert len(am.algorithm.get_all()) == 0
     assert len(am.get_all()) == 0
+
+
+@pytest.mark.parametrize("limit", [0, -1, 2**31, True, 1.5])
+def test_invalid_static_solver_iteration_limit(mesh_maker, limit):
+    am = mesh_maker.analysis
+    with pytest.raises(ValueError, match="solver_max_iterations"):
+        am.static(
+            name="push", constraint_handler=am.constraint.plain(),
+            numberer=am.numberer.rcm(), system=am.system.umfpack(),
+            algorithm=am.algorithm.newton(), test=am.test.energyincr(tol=1e-8, max_iter=30),
+            integrator=am.integrator.loadcontrol(incr=0.1), num_steps=10,
+            solver_max_iterations=limit,
+        )

@@ -19,14 +19,14 @@ from femora.core.region_base import RegionBase
 class StructuredLineMesh(LineMeshPart):
     """Parametric structured grid of 1D line elements generated along a plane normal.
 
-    This mesh part generates a grid of parallel line elements (beams or columns)
+    This mesh part generates a grid of parallel line elements (beams or trusses)
     oriented along a specified vector normal. It is highly useful for structural
     sub-assemblies such as pile group configurations or multi-column bridge piers,
     automatically compiling connectivity and calculating mass distributions.
 
     Note:
-        - Requires a compatible beam element that possesses both a defined cross-section and a coordinate transformation.
-        - Rotational and translational masses are integrated per unit length and lumped onto point Mass arrays.
+        - Beams require a section and transformation. Trusses need only a section.
+        - Mesh density adds translational mass to both and rotational inertia to beams.
 
     Example:
         ```python
@@ -118,8 +118,7 @@ class StructuredLineMesh(LineMeshPart):
             offset_2: Position offset along the second direction.
             number_of_lines: Number of element segments to divide each line.
             merge_points: If True, duplicate nodes at adjacent segment boundaries are merged.
-            density: Material density used by this meshpart to create nodal translational
-                and rotational Mass arrays from the element section properties.
+            density: Volumetric density for nodal mass. Use zero when truss rho is active.
             mass_per_length: Compatibility alias for older line-mass workflows. Femora
                 converts it to density using section area; prefer density for new code.
 
@@ -139,7 +138,7 @@ class StructuredLineMesh(LineMeshPart):
         if not self.is_element_compatible(element):
             raise ValueError(
                 f"Element type '{element.element_type}' is not compatible with line mesh. "
-                f"Must be a beam element with section and transformation."
+                "Use a trussSection or a beam with a section and transformation."
             )
 
         self.base_point_x = float(base_point_x)
@@ -184,21 +183,6 @@ class StructuredLineMesh(LineMeshPart):
             raise ValueError("number_of_lines must be at least 1")
 
         self.generate_mesh()
-
-    def is_element_compatible(self, element: Element) -> bool:
-        """Verify that the element belongs to compatible type families and has cross-section and transformation metadata.
-
-        Args:
-            element: Element template to verify.
-
-        Returns:
-            bool: True if compatible, False otherwise.
-        """
-        if not self.is_elemnt_compatible(element.element_type):
-            return False
-        if not element.get_section() or not element.get_transformation():
-            return False
-        return True
 
     def generate_mesh(self) -> pv.UnstructuredGrid:
         """Generate lines grid coordinates, compile connectivity, and compute lumped point Mass arrays.
@@ -268,6 +252,7 @@ class StructuredLineMesh(LineMeshPart):
             area, iy, iz, j = self._get_section_mass_properties()
             mass_per_length = self.density * area
 
+            translations = self._translation_count()
             for cell_idx in range(self.mesh.n_cells):
                 start = self.mesh.offset[cell_idx]
                 end = self.mesh.offset[cell_idx + 1]
@@ -284,8 +269,8 @@ class StructuredLineMesh(LineMeshPart):
                     continue
 
                 m = mass_per_length * L / 2.0
-                Mass[pid1, :3] += m
-                Mass[pid2, :3] += m
+                Mass[pid1, :translations] += m
+                Mass[pid2, :translations] += m
 
                 m_rx, m_ry, m_rz = self._line_rotational_mass(
                     direction=direction,
@@ -312,11 +297,11 @@ class SingleLineMesh(LineMeshPart):
 
     This mesh part discretizes a straight line between a start point `(x0, y0, z0)`
     and an end point `(x1, y1, z1)` into a specified number of segments, automatically
-    assigning physical beam element templates and computing consistent lumped point Mass data.
+    assigning beam or truss element templates and computing consistent lumped point Mass data.
 
     Note:
-        - Requires a compatible beam element that has a valid cross-section and coordinate transformation.
-        - Total element mass and rotational inertia are lumped and assigned to generated point arrays.
+        - Beams require a section and transformation. Trusses need only a section.
+        - Mesh density adds translational mass to both and rotational inertia to beams.
 
     Example:
         ```python
@@ -377,8 +362,7 @@ class SingleLineMesh(LineMeshPart):
             z1: End point Z-coordinate.
             number_of_lines: Number of element segments along the line.
             merge_points: If True, duplicate nodes at segment boundaries are merged.
-            density: Material density used by this meshpart to create nodal translational
-                and rotational Mass arrays from the element section properties.
+            density: Volumetric density for nodal mass. Use zero when truss rho is active.
             mass_per_length: Compatibility alias for older line-mass workflows. Femora
                 converts it to density using section area; prefer density for new code.
 
@@ -398,7 +382,7 @@ class SingleLineMesh(LineMeshPart):
         if not self.is_element_compatible(element):
             raise ValueError(
                 f"Element type '{element.element_type}' is not compatible with line mesh. "
-                f"Must be a beam element with section and transformation."
+                "Use a trussSection or a beam with a section and transformation."
             )
 
         self.x0 = float(x0)
@@ -425,21 +409,6 @@ class SingleLineMesh(LineMeshPart):
             raise ValueError("Start and end points cannot be the same")
 
         self.generate_mesh()
-
-    def is_element_compatible(self, element: Element) -> bool:
-        """Verify that the element belongs to compatible type families and has cross-section and transformation metadata.
-
-        Args:
-            element: Element template to verify.
-
-        Returns:
-            bool: True if compatible, False otherwise.
-        """
-        if not self.is_elemnt_compatible(element.element_type):
-            return False
-        if not element.get_section() or not element.get_transformation():
-            return False
-        return True
 
     def generate_mesh(self) -> pv.PolyData:
         """Generate line coordinate points, connectivity indices, and point Mass data.
@@ -489,7 +458,7 @@ class SingleLineMesh(LineMeshPart):
             area, iy, iz, j = self._get_section_mass_properties()
             mass_per_length = self.density * area
             m = mass_per_length * L / 2
-            Mass[:, :3] = m
+            Mass[:, :self._translation_count()] = m
 
             m_rx, m_ry, m_rz = self._line_rotational_mass(
                 direction=direction,

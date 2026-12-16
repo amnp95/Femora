@@ -35,12 +35,18 @@ nav:
       - Tutorials:
           - Gallery: tutorials/index.md
           - 'Elastic Cantilever': tutorials/elastic-cantilever.md
+          - 'Cyclic Loading of Steel': tutorials/steel02.md
+          - 'Reinforced-Concrete Fiber Column': tutorials/rc-fiber-column.md
+          - 'Uniform Damping': tutorials/uniform-damping.md
+          - 'Introducing Seismic Waves with DRM': tutorials/drm-box.md
       - Examples:
           - Gallery: examples/index.md
           - 'Layered Elastic Soil Column': examples/layered-elastic-soil-column.md
           - 'Partitioned Layered Soil Domain': examples/partitioned-layered-soil-domain.md
           - 'Deconvolved Ricker-Wave Site Response': examples/deconvolved-ricker-site-response.md
           - 'Nonlinear Layered Soil Column': examples/nonlinear-layered-soil-column.md
+          - 'Staged Construction': examples/staged-construction.md
+          - 'Embankment Construction': examples/embankment.md
           - 'Laterally Loaded Pile': examples/laterally-loaded-pile.md
           - 'Boundary Effects in Dynamic Pile-Soil Interaction': examples/dynamic-pile-soil-interaction.md
           - 'Two-Pile Bent Under DRM Excitation': examples/two-pile-bent-drm.md
@@ -49,4 +55,5 @@ nav:
           - 'Elastic and Plastic Basin': examples/basin.md
           - 'Steel Braced Frame': examples/steel-concentrically-braced-frame-3d.md
   - 'Technical Reference':
+      - 'Performance and Scaling': verification/performance-and-scaling.md
       - 'Mesh Data Schema': technical-reference/mesh-data-schema.md

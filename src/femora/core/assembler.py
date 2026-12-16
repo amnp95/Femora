@@ -513,8 +513,7 @@ class Assembler:
         )
 
         progress_callback(100, "done")
-        # Announce the number of cores used for assembly
-        self._announce_required_cores(elapsed_seconds=time.perf_counter() - assembly_started_at)
+        self._announce_assembly(elapsed_seconds=time.perf_counter() - assembly_started_at)
         self._print_assembly_complete_banner()
 
     def delete_assembled_mesh(self) -> None:
@@ -983,7 +982,7 @@ class Assembler:
         return assembled_mesh.copy()
 
     # Big announcement box
-    def _announce_required_cores(self, elapsed_seconds: Optional[float] = None):
+    def _announce_assembly(self, elapsed_seconds: Optional[float] = None):
         logging.basicConfig(
             level=logging.INFO,
             format="%(asctime)s [%(levelname)s] %(message)s",
@@ -991,26 +990,22 @@ class Assembler:
         )
         assembled_mesh = self._model_assembled_mesh()
         if assembled_mesh is None:
-            logging.warning("No assembled mesh found. Cannot announce required cores.")
+            logging.warning("No assembled mesh found. Cannot report mesh partitions.")
             return
-        cores = len(np.unique(assembled_mesh.cell_data["Core"]))
+        partitions = len(np.unique(assembled_mesh.cell_data["Core"]))
         n_points = assembled_mesh.n_points
         n_cells = assembled_mesh.n_cells
         n_sections = len(self._assembly_sections)
         elapsed_text = f"{elapsed_seconds:.2f} s" if elapsed_seconds is not None else "n/a"
-        RED = "\033[91m"
         BOLD = "\033[1m"
         RESET = "\033[0m"
-        BLUE = "\033[94m"
-        border = "-" * 70
         full_message = (
             f"{BOLD}Resource notice{RESET}\n"
             f"Assembly time: {BOLD}{elapsed_text}{RESET}\n"
             f"Assembly sections: {BOLD}{n_sections}{RESET}\n"
             f"Mesh points: {BOLD}{n_points}{RESET}\n"
             f"Mesh cells: {BOLD}{n_cells}{RESET}\n"
-            f"Required CPU cores: {BOLD}{RED}{cores}{RESET}\n"
-            f"Ensure the execution environment has sufficient resources.\n"
+            f"Mesh partitions: {BOLD}{partitions}{RESET}\n"
         )
 
         print(full_message)

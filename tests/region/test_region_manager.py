@@ -47,3 +47,17 @@ def test_global_region_survives_clear(mesh_maker):
 def test_duplicate_region_manager_rejected(mesh_maker):
     with pytest.raises(ValueError, match="already owns a region manager"):
         RegionManager(mesh_maker)
+
+
+def test_element_region_additional_nodes(mesh_maker):
+    region = mesh_maker.region.element()
+    region.add_nodes([12, 10, 12])
+    region.add_nodes([11])
+    assert region.additional_nodes == (10, 11, 12)
+    with pytest.raises(ValueError, match="unknown node 12"):
+        region.rayleigh_nodes(start_tag=10, count=2)
+    with pytest.raises(ValueError, match="integers"):
+        region.add_nodes([13, 14.5])
+    assert region.additional_nodes == (10, 11, 12)
+    with pytest.raises(ValueError, match="element-only"):
+        mesh_maker.region.element(element_only=True).add_nodes([10])

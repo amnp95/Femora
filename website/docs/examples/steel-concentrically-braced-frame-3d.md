@@ -5,26 +5,9 @@ icon: material/file-document-outline
 
 # Steel Braced Frame: From Model to Response
 
-This example shows how to use one of Femora's building classes to create a
-structural model and work with it throughout an analysis. We use
-`SteelConcentricallyBracedFrame3D` to define a steel braced building, obtain its
-loads and recorders, and read its response.
-
-These operations belong to the building instance: its load methods generate
-patterns for its geometry and floor masses, its recorder selects its members,
-and its results interface identifies its floors, beams, columns, and braces.
-The building supplies these objects; the Femora process controls when they
-are applied and which analyses run.
-
-We demonstrate the workflow through modal, pushover, and earthquake analyses
-with a fixed base. The same building definition can later be incorporated into
-a soil model. A subsequent example will extend this workflow to soil–structure
-interaction.
-
-<div class="tutorial-actions" markdown>
-[:material-code-braces: Model source](https://github.com/GeotechUW/Femora/blob/main/examples/buildings/steel_concentrically_braced_frame_3d.py){ .tutorial-action .tutorial-action--source }
-[:material-chart-line: Postprocessor source](https://github.com/GeotechUW/Femora/blob/main/examples/buildings/steel_concentrically_braced_frame_3d_postprocess.py){ .tutorial-action .tutorial-action--source }
-</div>
+Build a five-story steel frame, then follow its response to the Kobe
+earthquake or a lateral pushover. Both analyses start from the same
+fixed-base building under gravity.
 
 ## Meet the Building
 
@@ -43,297 +26,243 @@ The braces carry axial force. Beams and columns use force-based beam-column
 elements. With nonlinear materials, the steel can yield; brace buckling is
 not included in this example.
 
-## Define Your Frame
+## Define the Building
 
-The model script starts with editable settings. Choose the analysis and whether
-the steel should behave elastically or nonlinearly:
+Run the example from the repository root or follow the tabs in order
+in one Python session.
 
-```python
---8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:settings"
+```bash
+python examples/buildings/steel_concentrically_braced_frame_3d.py
 ```
 
-Next, describe the building. Bay lengths set the plan grid; story heights
-set the floor elevations. Supply one height and one floor mass per story.
+=== "1. Geometry"
 
-```python
---8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:geometry"
-```
+    Use metres, kN, tonnes and seconds. Give each story a height and a floor
+    mass. The member masses are calculated separately from the steel density
+    and section geometry.
 
-Units are **m, kN, tonne, and s**. The listed floor masses are additional masses,
-not weights. The members also have mass based on their section areas and
-steel density.
+    ```python
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:geometry"
+    ```
 
-### Sections Come From AISC
+=== "2. Sections"
 
-You do not need to calculate the W-section or HSS properties yourself.
-The building uses Femora's AISC section tools to look up the named geometry
-and torsional constant `J`. Beams and columns use fiber sections for both
-material choices: uniaxial Elastic gives elastic behavior, while Steel01
-allows the same section to yield. Braces use the material in axial sections.
+    Choose AISC shapes for the columns, beams and braces. Femora looks up
+    the section geometry and torsional constant `J`.
 
-Change `column_sections`, `beam_sections`, or `brace_sections` to choose
-other sizes. For more options, see the
-[AISC section tools](../reference/tools/sections/aisc.md) and the
-[building API reference](../reference/tools/buildings/SteelConcentricallyBracedFrame3D/index.md).
+    ```python
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:sections"
+    ```
 
-## Build and Support It
+    Each beam spans one bay and each column element spans one story.
+    The force-based elements sample five fiber sections along their length.
+    Each brace is a single truss element with an axial section.
 
-Create one uniaxial material and pass it to the building. With `nonlinear=True`,
-Steel01 gives the fibers and braces a yield strength and a post-yield hardening
-ratio. Otherwise, uniaxial Elastic supplies an elastic stress–strain law.
+    Change `column_sections`, `beam_sections`, or `brace_sections` to choose
+    other sizes. For more options, see the
+    [AISC section tools](../reference/tools/sections/aisc.md) and the
+    [building API reference](../reference/tools/buildings/SteelConcentricallyBracedFrame3D/index.md).
 
-```python
---8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:materials"
-```
+=== "3. Materials"
 
-Here, `yield_strength=150000` means 150 MPa, and `b=0.01` gives 1% hardening.
-The lower strength makes plastic response easier to see. Set
-`yield_strength=345000` for the stronger steel used in the control-method
-comparison below. Switching `nonlinear=False` changes the material law,
-not the fiber-section formulation.
+    Use Steel01 with a yield strength of 150 MPa and 1% post-yield hardening.
+    Set `nonlinear=False` to use elastic steel with the same fiber sections.
 
-Two separate inputs complete the member definition: `G` supplies elastic
-torsion through `GJ`, and `material_density` supplies member masses and
-rotational inertias. No nD material, Poisson ratio, or separate reference
-modulus is needed. Member mass uses the assigned AISC area and inertias;
-floor masses remain separate from member mass.
+    ```python
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:materials"
+    ```
 
-`build()` creates this building's members in the Femora model. Assemble them,
-then apply its supports and floor constraints:
+    The material governs the response of the fibers and braces. The shear
+    modulus `G` determines elastic torsion through `GJ`. Femora uses the
+    section areas, inertias and density for member mass and rotational inertia.
 
-```python
---8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:assembly"
-```
+=== "4. Assembly"
 
-`apply_fixed_base()` restrains the base joints.
-`create_rigid_diaphragms()` creates the diaphragm constraints for this building,
-connecting its structural floor joints to its floor mass nodes.
+    Build the frame and merge the coincident member ends at each joint.
+    This example uses one partition.
 
-Call mesh-dependent methods after `assemble()`: supports, diaphragms, load
-patterns, and recorders inspect the complete assembled mesh to identify this
-building's nodes and members. The sequence shown is a workflow example, not
-a prescribed order for all of those helper calls.
+    ```python
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:assembly"
+    ```
 
-## Establish Gravity Equilibrium
+=== "5. Constraints"
 
-`create_gravity_pattern()` returns a gravity-load pattern for this building's
-floor masses and joints. Add that pattern to the process, followed by the
-static analysis that establishes equilibrium under those loads.
+    Fix the base joints and connect each floor to its center of mass.
+    Apply these constraints after assembly so Femora can identify the
+    joints and mass nodes in the completed mesh.
 
-```python
---8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:gravity"
-```
+    ```python
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:constraints"
+    ```
 
-Pass `g=9.81` as a positive magnitude; the method applies the downward sign.
-It distributes the supplied floor weights over the floor joints, without
-adding member self-weight loads.
-
-After equilibrium, `load_const()` holds gravity constant. Resetting the
-analysis clock prepares the model for the lateral loading that follows.
-The building is now carrying its floor weights and is ready for either
-sample analysis below.
+    The diaphragm ties the in-plane motion of each floor. Its joints can
+    still move vertically and rotate in bending. The floor mass nodes also
+    belong to `building.region` for mass-proportional damping.
 
 ## Explore How It Vibrates
-
-Set `calculate_modes=True` to calculate six modes.
-`get_modes()` runs an isolated building calculation with OpenSees and returns
-the frequencies, periods, and mode shapes. The script uses an Elastic uniaxial
-material with the same fiber geometry, `G`, and density, and uses its first
-frequency for earthquake damping.
-
-```python
---8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:modes"
-```
 
 Select a mode, animate it, and rotate the view. Look for horizontal sway
 and twisting. The deformation is enlarged so the pattern is easy to see.
 
-<iframe src="../../assets/viewer/viewer.html?scene=../scenes/steel-braced-frame.js&amp;variant=default&amp;modes=1&amp;fallback=../examples/steel-braced-frame/mode-1.png" title="Calculated mode shapes of the five-story frame" loading="lazy" style="width:100%;height:clamp(400px,70vw,740px);border:0"></iframe>
+<iframe src="../../assets/viewer/viewer.html?scene=../scenes/steel-braced-frame.js&amp;variant=default&amp;modes=1&amp;fallback=../examples/steel-braced-frame/mode-1.png" aria-label="Calculated mode shapes of the five-story frame" loading="lazy" style="width:100%;height:clamp(400px,70vw,740px);border:0"></iframe>
 
-These modes are calculated for the current force-based elastic reference.
-Its first period is approximately **0.55 s**. The two horizontal directions
-have similar periods because the plan and bracing are nearly symmetric.
-`plot_modes=True` also opens the mode-shape plots in Python.
-
-## Choose What to Record
-
-`get_recorders()` returns one VTKHDF recorder for this building's members and
-connected nodes. It records displacement, velocity, acceleration, and global/local
-member-end forces. Adding it to the process determines when recording starts.
-For earthquake response, declare that the recorded acceleration is relative
-to the ground:
+After fixing the base and tying each floor to its mass node, calculate the
+first six modes of the unloaded building.
 
 ```python
---8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:recorder"
+modes = building.get_modes(num_modes=6)
+print(modes.frequencies)
+print(modes.periods)
 ```
 
-The pushover branch uses the same recorder API, with
-`abscissa="load_factor"` instead. Each branch defines one recorder for its
-selected analysis.
+The first mode has a frequency of **1.76 Hz** and a period of **0.57 s**.
+The first two modes sway in perpendicular directions. Their periods are
+close because the floor plan and bracing are nearly symmetric. Select
+mode 3 to see the floors twist.
 
-## Apply Lateral Loading
+Use `modes.plot()` to view the shapes locally. This calculation uses the
+initial stiffness and supports up to 2,000 independent equations.
 
-Now use the same building interface for two sample analyses. Each starts from
-gravity equilibrium: pushover uses a lateral pattern supplied by the building,
-while earthquake analysis applies a ground-motion pattern to the model.
+## Define the Analysis
 
-=== "Pushover"
+Choose the lateral load in step 2. Both cases start from the same gravity equilibrium.
 
-    Set `analysis_type="pushover"`. `create_pushover_pattern()` returns a
-    lateral-load pattern for this building's floors and mass nodes.
-    `distribution="mass_height"` puts more force on floors with greater
-    mass and height.
+=== "1. Gravity"
 
-    ```python
-    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:pushover-load"
-    ```
-
-    The 1,000 kN resultant defines the reference pattern. The analysis
-    calculates how much that pattern must be multiplied to reach each
-    equilibrium state.
-
-    ### Choose How to Push
-
-    With displacement control, prescribe roof movement and solve for force.
-    The default 60 steps reach a roof displacement of 180 mm, or 1% of
-    the building height.
-
-    With load control, prescribe increments of lateral force and solve for
-    movement. Select it with `push_control="load"` and choose
-    `target_base_shear`.
+    Distribute the floor weights over the joints. Supply `g` as a positive
+    magnitude. Femora applies the loads downward. Member self-weight is
+    excluded from this pattern.
 
     ```python
-    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:pushover-control"
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:gravity"
     ```
 
-    The static analysis uses the chosen integrator. Newton iterations
-    find equilibrium as the steel changes stiffness.
+    The gravity stage brings the frame to equilibrium, holds the loads
+    constant and resets the clock for lateral loading.
 
-    ??? "Pushover solver settings"
+=== "2. Loading"
+
+    Choose one load case. The example runs the earthquake by default.
+
+    === "Earthquake"
+
+        Read the Kobe record from the repository root, convert acceleration
+        from g to m/s² and excite the frame along the global X axis.
 
         ```python
-        --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:pushover-analysis"
+        analysis_type = "earthquake"
+        motion_folder = Path("examples/inputs/motions")
+        --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:earthquake-load"
         ```
 
-=== "Earthquake"
+    === "Pushover"
 
-    Set `analysis_type="earthquake"`. The supplied Kobe record gives
-    acceleration in g; multiply by 9.81 to use m/s². A uniform-excitation
-    pattern applies this motion in the global X direction.
+        Apply a total lateral force of 5,000 kN. Each floor receives a
+        share proportional to its mass times its height above the base.
 
-    ```python
-    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:earthquake-load"
-    ```
+        ```python
+        analysis_type = "pushover"
+        --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:pushover-load"
+        ```
 
-    The script preserves the supplied timestamps. It also saves
-    `ground_motion.csv` so the postprocessor can recover absolute
-    acceleration later.
+=== "3. Damping"
 
-    ### Add Damping and Integrate
-
-    Mass-proportional damping gives 2% damping at the elastic reference's
-    first mode:
+    For the earthquake, target 2% mass-proportional damping at the
+    first elastic frequency. Assigning it to the building region includes
+    the concentrated floor masses.
 
     ```python
     --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:damping"
     ```
 
-    Newmark integration advances the response in 0.01 s steps. The analysis
-    continues to 42.01 s, including a short free-vibration tail after
-    the ground motion.
+    The static pushover skips this step.
 
-    ??? "Earthquake solver settings"
+=== "4. Recorders"
 
-        ```python
-        --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:earthquake-analysis"
-        ```
+    One building recorder captures displacement, velocity, acceleration
+    and global and local member-end forces. The earthquake records relative
+    acceleration at 0.01 s intervals. The pushover records each load step.
 
-## Run the Model
+    ```python
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:recorder"
+    ```
 
-After defining the recorder and the chosen response analysis, add them to the
-process in that order. Close the recorder after the analysis finishes:
+=== "5. Analysis"
 
-```python
---8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:process"
-```
+    Use implicit time integration for the earthquake. The 42.01 s duration
+    includes free vibration after the ground motion ends.
 
-Finally, explicitly export the building information needed to identify
-floors and members later, followed by the Tcl model:
+    ```python
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:analysis"
+    ```
 
-```python
---8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:export"
-```
+    For the pushover, dynamic relaxation brings the structure to
+    equilibrium at each of 60 force increments. The horizontal axis of the
+    recorded history is the load factor, which reaches 1 at full load.
 
-Run from the repository root:
+=== "6. Process and Run"
 
-```bash
-python examples/buildings/steel_concentrically_braced_frame_3d.py
-OpenSees example_outputs/frame_earthquake_nonlinear/model.tcl
-```
+    Put the steps in execution order. Start the recorder after gravity so the
+    results cover the lateral response.
 
-Use the Tcl path printed by the script; its folder reflects the selected
-analysis and material choice. To calculate modes, put OpenSees on your system
-path or set `FEMORA_OPENSEES` to its executable.
+    ```python
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:process"
+    ```
 
-## Read the Building Response
+    ```python
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:run"
+    ```
 
-The results interface carries the building's floor and member identities into
-postprocessing. You do not need to reconstruct those roles from element geometry.
+    Keep `results` to read the response in this session. The complete script also prints the run folder.
 
-If you still have the model and building in the same Python session, use
-the building's `get_results()` method to open its recorded response:
+## Results
 
-```python
-with building.get_results(str(output / "results/response*.vtkhdf")) as results:
-    drift = results.interstory_drift("x")
-    shear = results.base_shear("x")
-```
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js?v=2"></script>
 
-The separate postprocessor opens the saved files using `BuildingResults`.
-Set `case` to the output folder you want to inspect:
+=== "Earthquake"
 
-```python
---8<-- "examples/buildings/steel_concentrically_braced_frame_3d_postprocess.py:read-results"
-```
+    The nonlinear frame reaches a peak roof displacement of **73.87 mm**
+    at 12.01 s. The largest story drift is **0.579%** in the first story.
 
-The methods return DataFrames. `floor_displacement()` gives a history for
-each floor, `interstory_drift()` gives relative floor movement divided by
-story height, and `base_shear()` sums member-end forces at the base cut,
-including braces. For individual member forces, use
-`results.member_forces(kind="brace")`, `"beam"`, or `"column"`.
+    <femora-plot src="../../assets/examples/steel-braced-frame/response.json" name="roof" decimals="2" series="Femora" size="wide" height="275">Roof displacement over the Kobe record and free vibration.</femora-plot>
 
-Save the histories and their peak-response summary:
+    ### Compare Elastic and Nonlinear Response
 
-```python
---8<-- "examples/buildings/steel_concentrically_braced_frame_3d_postprocess.py:export-results"
-```
+    Run once with `nonlinear=False` and once with `nonlinear=True`.
+    The same geometry, masses, input motion, and damping coefficient
+    are used in both cases. The nonlinear frame uses 150 MPa steel.
 
-Then run the postprocessor:
+    <femora-plot src="../../assets/examples/steel-braced-frame/comparisons.json?v=2" name="acceleration" decimals="2" size="wide" height="245">Absolute roof acceleration.</femora-plot>
 
-```bash
-python examples/buildings/steel_concentrically_braced_frame_3d_postprocess.py
-```
+    <femora-plot src="../../assets/examples/steel-braced-frame/comparisons.json?v=2" name="story" decimals="2" size="wide" height="245">Drift in the story with the largest peak drift.</femora-plot>
 
-It creates a pushover curve or earthquake time histories, along with CSVs
-in `processed/`. For earthquake acceleration, it adds the saved ground
-input once to the recorded relative motion.
+    <femora-plot src="../../assets/examples/steel-braced-frame/comparisons.json?v=2" name="base" decimals="2" size="wide" height="245">Base shear.</femora-plot>
 
-## Understand the Response
+    The nonlinear frame develops lower peak acceleration and base shear,
+    while retaining permanent deformation. Its final roof displacement
+    is approximately **21.2 mm**, compared with **0.08 mm** for the elastic
+    frame.
 
-The following results show what to look for after running the example.
+    The drift plot shows the story with the largest peak drift in each model,
+    story 2 for the elastic frame and story 1 for the nonlinear frame.
+    Yielding changes how the deformation is distributed between stories.
 
 === "Pushover"
 
+    At **5.00 MN**, the nonlinear frame reaches **137.3 mm** of roof displacement.
+
+    <femora-plot src="../../assets/examples/steel-braced-frame/response.json" name="pushover" decimals="2" series="Femora" size="wide" height="275">Load-controlled pushover of the 150 MPa steel frame.</femora-plot>
+
     ### Watch the Response
 
-    Move the slider to follow the nonlinear frame's recorded deformation.
-    The viewer enlarges the movement; the displayed roof displacement
+    The viewer shows the OpenSees displacement-controlled run. Move the
+    slider to follow the same frame beyond the 5 MN load target.
+    The viewer enlarges the movement. The displayed roof displacement
     and base shear are the calculated values.
 
     <iframe src="../../assets/viewer/viewer.html?scene=../scenes/steel-braced-frame.js&amp;variant=default&amp;response=pushover&amp;fallback=../examples/steel-braced-frame/default-pushover.png" title="Nonlinear pushover of the 150 MPa five-story frame" loading="lazy" style="width:100%;height:clamp(400px,70vw,740px);border:0"></iframe>
 
-    ![Nonlinear frame base shear versus roof displacement](../assets/examples/steel-braced-frame/nonlinear-pushover.png#only-light)
-    ![Nonlinear frame base shear versus roof displacement](../assets/examples/steel-braced-frame/nonlinear-pushover-dark.png#only-dark)
 
     Initially, force increases almost proportionally to displacement.
     As the steel yields, the curve bends and the tangent stiffness falls.
@@ -344,87 +273,165 @@ The following results show what to look for after running the example.
 
     The following comparison uses the stronger **345 MPa** frame.
     Set `yield_strength=345000`, `push_steps=100`, and
-    `target_base_shear=11000`. Keep `roof_drift=0.01` for displacement
-    control. Run each control method in a separate output folder.
+    `target_base_shear=11000`. For the displacement-controlled curve,
+    use the OpenSees instructions below with a 1% roof drift target.
 
-    ![Load and displacement control on the same nonlinear frame](../assets/examples/steel-braced-frame/control-comparison.png#only-light)
-    ![Load and displacement control on the same nonlinear frame](../assets/examples/steel-braced-frame/control-comparison-dark.png#only-dark)
+    <femora-plot src="../../assets/examples/steel-braced-frame/comparisons.json?v=2" name="control" decimals="2" size="wide" height="245">Load and displacement control for the 345 MPa frame.</femora-plot>
 
     Both methods follow almost the same force-displacement curve.
-    Displacement control reaches **180 mm at 10.98 MN**; load control
+    Displacement control reaches **180 mm at 10.98 MN**. Load control
     reaches **11.00 MN at 181.8 mm**. Their analysis steps differ because
     one prescribes movement and the other prescribes force.
 
     Displacement control is a useful starting point when you want to
     follow the building beyond its initial elastic response.
 
-=== "Earthquake"
+=== "Read Results"
 
-    ### Compare Elastic and Nonlinear Response
-
-    Run once with `nonlinear=False` and once with `nonlinear=True`.
-    The same geometry, masses, input motion, and damping coefficient
-    are used in both cases. The nonlinear frame uses 150 MPa steel.
-
-    ![Elastic and nonlinear earthquake acceleration, drift, and base shear](../assets/examples/steel-braced-frame/earthquake-comparison.png)
-
-    The nonlinear frame develops lower peak acceleration and base shear,
-    while retaining permanent deformation. Its final roof displacement
-    is approximately **21.2 mm**, compared with **0.09 mm** for the elastic
-    frame.
-
-    The middle panel shows the largest-drift story in each model:
-    story 2 for the elastic frame and story 1 for the nonlinear frame.
-    Yielding changes how the deformation is distributed between stories.
-
-## Make It Your Own
-
-Now change the geometry while keeping the same workflow. These two layouts
-show how the constructor controls the resulting frame.
-
-=== "Shorter Frame"
+    Open the building recorder to work with floors and members directly.
+    The recorder carries the building information needed to identify them.
 
     ```python
-    geometry.update(
-        num_stories=3,
-        x_bays=[6, 6],
-        y_bays=[8, 8],
-        story_heights=[4, 3.5, 3.5],
-        floor_masses=[180, 180, 150],
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py:read-results"
+    ```
+
+    For a single building recorder, `with building.get_results(results) as response:`
+    opens the same data. Use `results[recorder].open(raw=True)` to inspect the
+    mesh and fields directly.
+
+    The methods return DataFrames. `floor_displacement()` gives the motion of
+    each floor. `interstory_drift()` divides the relative movement between
+    floors by story height. `base_shear()` sums member-end forces across the
+    base cut, including the braces. For forces in individual members, call
+    `response.member_forces(kind="brace")` inside the same block.
+
+=== "Export and Visualize"
+
+    Set `plot_response=True` at the end of the example to display and save
+    a figure. Set `save_csv=True` to save histories and a peak summary under
+    `processed/`. You can also export tables from a completed run.
+
+    ```python
+    folder = results.output_dir / "processed"
+    fields = ["floor_displacement", "interstory_drift", "base_shear"]
+    with results[recorder].open() as response:
+        response.export_csv(folder, responses=fields)
+        summary = response.summary(responses=fields)
+        summary.to_csv(folder / "summary.csv", index=False)
+    ```
+
+    For the earthquake plot, the script adds ground acceleration once to
+    the relative floor acceleration. It uses zero ground acceleration
+    during the free-vibration tail.
+
+??? example "Run this model with OpenSees"
+    To compare the initial modes, set `FEMORA_OPENSEES` to the OpenSees
+    executable and call `building.get_modes(num_modes=6, backend="opensees")`
+    after applying the constraints.
+
+    Follow the steps through `model.process.add_step(response, analysis_type)`.
+    Replace `model.run()` and the subsequent results code with this export.
+
+    ```python
+    model.export_to_tcl("frame.tcl")
+    building.export_metadata(model, "building.structure.h5", units=units)
+    ```
+
+    Run the exported model in the same folder.
+
+    ```bash
+    OpenSees frame.tcl
+    ```
+
+    Read the recorded response with the saved building index.
+
+    ```python
+    from femora.results import BuildingResults
+
+    with BuildingResults.open("response*.vtkhdf", metadata="building.structure.h5") as response:
+        drift = response.interstory_drift("x")
+        shear = response.base_shear("x")
+    ```
+
+<details class="example" id="comparison" markdown="1">
+<summary>Compare Femora and OpenSees</summary>
+
+Both runs use the 150 MPa steel frame with damping applied to the floor
+masses during the earthquake. The solid and dashed curves nearly coincide.
+The comparison uses all 4,201 earthquake samples and all 60 load steps.
+The time plots keep the high and low values in short windows.
+
+=== "Roof displacement"
+
+    <femora-plot src="../../assets/examples/steel-braced-frame/response.json" name="roof" decimals="2" size="wide" height="275">Roof displacement for Femora and OpenSees.</femora-plot>
+
+=== "First-story drift"
+
+    <femora-plot src="../../assets/examples/steel-braced-frame/response.json" name="drift" decimals="2" size="wide" height="275">First-story drift for Femora and OpenSees.</femora-plot>
+
+=== "Base shear"
+
+    <femora-plot src="../../assets/examples/steel-braced-frame/response.json" name="shear" decimals="2" size="wide" height="275">Base shear for Femora and OpenSees.</femora-plot>
+
+=== "Load-controlled pushover"
+
+    <femora-plot src="../../assets/examples/steel-braced-frame/response.json" name="pushover" decimals="2" size="wide" height="275">Load-controlled pushover for Femora and OpenSees.</femora-plot>
+
+</details>
+
+<script defer src="../../javascripts/comparison.js"></script>
+
+??? example "Run a displacement-controlled pushover with OpenSees"
+    To follow the frame to 1% roof drift, select the pushover load case.
+    Replace the analysis in step 5 with the following definition, then
+    add the process steps and use the OpenSees export above.
+
+    ```python
+    roof_node = lateral.get_loads()[-1].node_mask.to_tags()[0]
+    response = model.analysis.static(
+        name="pushover",
+        constraint_handler=model.analysis.constraint.transformation(),
+        numberer=model.analysis.numberer.rcm(),
+        system=model.analysis.system.umfpack(),
+        algorithm=model.analysis.algorithm.newton(),
+        test=model.analysis.test.energyincr(tol=1e-8, max_iter=30),
+        integrator=model.analysis.integrator.displacementcontrol(
+            node_tag=roof_node, dof=1, incr=0.01 * building.total_height / push_steps,
+        ),
+        num_steps=push_steps, max_retries=0,
     )
     ```
 
-    <iframe src="../../assets/viewer/viewer.html?scene=../scenes/steel-braced-frame.js&amp;variant=lowrise&amp;fallback=../examples/steel-braced-frame/lowrise.png" title="Three-story frame with shorter bays" loading="lazy" style="width:100%;height:clamp(360px,65vw,680px);border:0"></iframe>
-
-=== "Taller Frame"
+??? example "Reopen saved results"
+    In a new Python session, load the run folder printed by the script.
+    Move the entire folder together to keep the recorder files and building
+    index together.
 
     ```python
-    geometry.update(
-        num_stories=8,
-        x_bays=[8, 8, 8],
-        y_bays=[6, 6],
-        story_heights=[4] + [3.5] * 7,
-        floor_masses=[200] * 7 + [160],
-        brace_pattern="single_diagonal",
-    )
+    from femora.results import load
+
+    results = load("path/to/run")
+    with results["response"].open() as response:
+        drift = response.interstory_drift("x")
+        shear = response.base_shear("x")
     ```
 
-    <iframe src="../../assets/viewer/viewer.html?scene=../scenes/steel-braced-frame.js&amp;variant=tall&amp;fallback=../examples/steel-braced-frame/tall.png" title="Eight-story frame with single-diagonal bracing" loading="lazy" style="width:100%;height:clamp(360px,65vw,680px);border:0"></iframe>
+??? example "Complete code"
+    Save the script in `examples/buildings/` so it can find the Kobe record
+    in `examples/inputs/motions/`. Set `analysis_type = "pushover"` to run
+    the lateral load case instead.
 
-Apply these changes immediately after defining `geometry`, before calculating
-modes or constructing the building. Set `calculate_modes=True` to update
-the reference frequency for your new frame.
+    ```python
+    --8<-- "examples/buildings/steel_concentrically_braced_frame_3d.py"
+    ```
 
-You can also change section sizes or brace locations without rewriting the
-analysis. The [building API reference](../reference/tools/buildings/SteelConcentricallyBracedFrame3D/index.md)
-describes per-story sections, selected braced bays, material options, and
-the other building methods.
+### Try it yourself
 
-For mixed member properties, `member_options` can override the uniaxial
-material, `G`, and density for beam or column categories. Braces can override
-their axial material and density. Unspecified values inherit the build inputs.
+Change one setting at a time and compare the response with the original frame.
 
-This building definition is also the starting point for the next soil–structure
-interaction example. Instead of fixing the base joints, we will connect the
-building to a foundation and soil model, while retaining its building-specific
-load, recording, and results interfaces.
+- Raise `yield_strength` to `345000` kPa. How much roof displacement remains after the earthquake?
+- For the pushover, set `x_bays=[6, 6, 6]`. How far does the roof move under the same 5 MN load?
+- Try `brace_pattern="single_diagonal"` in `geometry`. Which story has the largest drift?
+
+The earthquake analysis recalculates the first frequency for each frame
+and uses it to set the damping coefficient.

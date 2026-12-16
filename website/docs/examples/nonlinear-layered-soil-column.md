@@ -5,59 +5,27 @@ icon: material/file-document-outline
 
 # Nonlinear Layered Soil Column
 
-This example extends the layered elastic column with staged
-`PressureDependMultiYield` materials and amplitude-dependent sand response.
+How does loose sand respond when the direction of shaking reverses?
+Run the first 20 seconds of the [elastic column’s frequency sweep](layered-elastic-soil-column.md#input-motion)
+and follow one element through repeated cycles of loading and unloading.
 
-<div class="tutorial-actions" markdown>
-[:simple-googlecolab: Open in Colab](https://colab.research.google.com/github/GeotechUW/Femora/blob/main/examples/site_response/nonlinear_layered_soil_column.ipynb){ .tutorial-action .tutorial-action--colab target="_blank" rel="noopener" }
-[:material-code-braces: View source](https://github.com/GeotechUW/Femora/blob/main/examples/site_response/nonlinear_layered_soil_column.py){ .tutorial-action .tutorial-action--source target="_blank" rel="noopener" }
-</div>
-
-| | |
-|---|---|
-| **Application** | One-dimensional nonlinear site response |
-| **Material behavior** | Pressure-dependent multi-yield sand plasticity |
-| **Analysis sequence** | Elastic gravity, plastic staging, transient excitation |
-| **Nonlinear solution** | Newton line search with Newmark integration |
-| **Output** | Motion, stress, strain, and deformation histories |
-| **Execution** | Serial |
-
-## Why Material Staging Matters
-
-The soil must begin the earthquake analysis in equilibrium under its own
-weight. Activating plasticity before gravity is established can introduce
-unwanted yielding while the initial stress state is still forming.
-
-Femora therefore separates initialization from dynamic response:
-
-```mermaid
-flowchart LR
-    A[Stage 0<br/>Elastic material] --> B[Establish<br/>gravity stress]
-    B --> C[Stage 1<br/>Activate yield surfaces]
-    C --> D[Re-equilibrate]
-    D --> E[Apply base motion]
-    E --> F[Nonlinear response]
-```
-
-The geometry does not change between stages. Femora changes how the registered
-materials respond and then continues with the same assembled finite-element
-domain.
-
-## Model
+## Soil profile
 
 <div class="femora-embed">
   <iframe
-    src="../../assets/examples/nonlinear-layered-soil-column/index.html"
-    title="Interactive nonlinear layered soil-column mesh"
+    src="../../assets/viewer/viewer.html?scene=../scenes/soil-column.js&amp;variant=nonlinear&amp;fallback=../examples/soil-column/profile.svg"
+    aria-label="Interactive nonlinear layered soil-column mesh"
     loading="lazy"
   ></iframe>
 </div>
 
-The column retains the geometry and initial elastic stiffness of the earlier
-elastic benchmark. That makes differences in amplification and energy
-dissipation attributable to material nonlinearity rather than a changed mesh.
+Select a legend entry to highlight it in the column. Select it again to clear.
 
-## Soil Profile
+The 18 m column has the same 25 elements and laminar boundaries as the
+[elastic column](layered-elastic-soil-column.md#soil-profile). Here each sand
+uses `PressureDependMultiYield`. Its stiffness depends on confinement, and
+shearing can leave permanent strain. The table gives the reference shear
+modulus at 80 kPa.
 
 | Stratum | Thickness (m) | $G_{ref}$ (MPa) | Unit weight (kN/m$^3$) | Friction angle |
 |---|---:|---:|---:|---:|
@@ -65,139 +33,171 @@ dissipation attributable to material nonlinearity rather than a changed mesh.
 | Loose Ottawa | 6.0 | 75 | 19.1 | 29 degrees |
 | Dense Monterey | 2.0 | 42 | 19.8 | 40 degrees |
 
-The OpenSees material expects one consistent unit system. The source converts
-the tabulated moduli from Pa to kPa and density from kg/m$^3$ to Mg/m$^3$
-before creating the material objects.
+## Build the model
 
-The frictional, contraction, dilation, and cyclic-mobility parameters use the
-OpenSees loose- and dense-sand families as starting values. They are not a
-substitute for calibration against laboratory or site-specific response data.
+Run the tabs in order in one Python session, or run the example from the
+Femora repository root.
 
-!!! note "Drainage assumption"
-    `stdBrick` elements with `PressureDependMultiYield` represent drained soil
-    response. Undrained or partially drained response requires coupled `u-p`
-    elements, pore-pressure degrees of freedom, and calibrated permeability.
+```bash
+python examples/site_response/nonlinear_layered_soil_column.py
+```
 
-!!! note "Three materials, five mesh parts"
-    The Dense Ottawa stratum is split into three mesh parts to control vertical
-    discretization, but all three parts reference the same physical nonlinear
-    material. Mesh organization and material identity remain separate choices.
+=== "1. Profile"
 
-## Worked Workflow
-
-=== "1. Define nonlinear materials"
-
-    Each physical stratum receives reference shear and bulk moduli, density,
-    strength parameters, and twenty nested yield surfaces.
+    The three dense Ottawa mesh parts share one material. Enter the layers from the base up.
 
     ```python
-    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:nonlinear-materials"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:configuration"
     ```
 
-=== "2. Build and assemble"
+=== "2. Materials and mesh"
 
-    Five independently discretized mesh parts form one merged laminar column.
+    Convert the reference moduli from Pa to kPa for a consistent kN, m, s system. Each `SSPbrick` carries its own weight. Use 3% Rayleigh damping at 2.76 and 13.84 Hz.
 
     ```python
-    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:mesh-and-assembly"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:materials"
     ```
 
-=== "3. Define loading and output"
+=== "3. Boundaries"
 
-    The frequency sweep drives the base while VTKHDF records nodal motion and
-    six-component element stress and strain.
+    Merge the interfaces, tie the nodes at each elevation to move together and fix the base.
 
     ```python
-    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:loading-and-output"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:assembly-and-constraints"
     ```
 
-=== "4. Stage and analyze"
+=== "4. Loading"
 
-    The process makes the elastic-to-plastic transition explicit. Newton line
-    search handles the nonlinear equilibrium iterations during the response.
+    Apply the sweep in the x direction. The input is in units of gravity, so multiply it by 9.81 to obtain m/s².
 
     ```python
-    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:staging-and-analysis"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:loading"
     ```
 
-## Results And Post-Processing
+=== "5. Recorders"
 
-=== "Post-processing code"
-
-    Run the maintained companion after OpenSees completes:
-
-    ```powershell
-    python examples/site_response/nonlinear_layered_soil_column_postprocess.py
-    ```
+    Record nodal acceleration and the six stress and strain components of each element. The requested interval is 0.002 s.
 
     ```python
-    --8<-- "examples/site_response/nonlinear_layered_soil_column_postprocess.py:post-processing-workflow"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:record"
     ```
 
-    ??? example "Complete post-processing source"
+=== "6. Steps and analysis"
+
+    The gravity stage first balances the column with elastic materials. It then activates plasticity and restores equilibrium before shaking starts. Start the recorder after gravity to capture only the dynamic response.
+
+    ```python
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:steps"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:run"
+    ```
+
+## Results
+
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js"></script>
+
+=== "1. Surface acceleration"
+
+    Uniform excitation gives acceleration relative to the base. The peak magnitude is **9.224 m/s²**.
+
+    ```python
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:surface"
+    ```
+
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/results.json" name="surface" decimals="2" size="full" height="240">Relative horizontal acceleration at the surface during the 20 s sweep.</femora-plot>
+
+=== "2. Amplification"
+
+    The recorder gives acceleration relative to the base. Add the base
+    motion to get absolute surface acceleration. Then divide its Fourier
+    amplitude by the base amplitude at each frequency.
+
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/results.json" name="amplification" size="standard" decimals="2">Surface-to-base amplitude ratio from 0.5 to 11 Hz.</femora-plot>
+
+    The largest ratio in the plotted band is **3.17 at 9.95 Hz**.
+    The sand changes stiffness as it yields, so the ratio describes this
+    particular sweep. A stronger input can change both the peak and its
+    frequency.
+
+    ??? example "Calculate the amplitude ratio"
+        The explicit time step can change during shaking. Interpolate both
+        histories onto a uniform time grid before taking the Fourier transforms.
+
         ```python
-        --8<-- "examples/site_response/nonlinear_layered_soil_column_postprocess.py"
+        --8<-- "examples/site_response/nonlinear_layered_soil_column.py:amplification"
         ```
+
+=== "3. Stress–strain loops"
+
+    Choose the element centered 5.25 m below the surface in loose Ottawa sand. Pair the shear stress and strain at each recorded time, keeping the samples in time order.
+
+    ```python
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:loop"
+    ```
+
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/results.json" name="loop" decimals="2" size="standard">Shear stress versus shear strain in loose Ottawa sand at 5.25 m depth.</femora-plot>
+
+    The peak shear strain magnitude reaches **0.4963%**. The unloading
+    path separates from the loading path. The area enclosed by a closed
+    loop gives the energy dissipated per unit volume during that cycle.
+
+<details class="example" id="comparison" markdown="1">
+<summary>Run with OpenSees and compare results</summary>
+
+Keep the mesh, materials and process steps. Replace `results = model.run()`
+and the results code with the Tcl export.
+
+```python
+model.export_to_tcl("column.tcl")
+```
+
+Run OpenSees with VTKHDF support from the folder containing the Tcl file.
+
+```bash
+OpenSees column.tcl
+```
+
+Femora uses explicit time integration. The exported Tcl uses Newmark
+integration with a 0.001 s step. Both analyses switch the sand to its
+plastic response during gravity.
+
+=== "Surface acceleration"
+
+    Compare the reversals between 6 and 7 s. The curves nearly overlap
+    even though the solvers take different time steps.
+
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/comparison.json" name="motion" size="wide" height="255" decimals="2">Relative surface acceleration between 6 and 7 seconds.</femora-plot>
 
 === "Amplification"
 
-    `nonlinear-amplification.png` follows the frequency sweep in time and fits
-    the fundamental surface response locally at each excitation frequency. It
-    is not a linear transfer function: yielding generates harmonics and makes
-    the response depend on loading history, so its peaks are expected to be
-    broader and lower than the elastic reference.
+    Both curves use the full 20 s record and the same input motion.
 
-    <div class="femora-result-figure" markdown>
-    ![Nonlinear sweep amplification and elastic reference](../assets/examples/nonlinear-layered-soil-column/nonlinear-amplification.png)
-    </div>
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/comparison.json" name="spectra" size="standard" decimals="2">Surface-to-base amplitude ratios from Femora and OpenSees.</femora-plot>
 
-=== "Material hysteresis"
+=== "Stress–strain loops"
 
-    `shear-hysteresis.png` extracts the $xz$ stress-strain history from a
-    representative Loose Ottawa element. Closed loops show hysteretic energy
-    dissipation that is absent from the elastic benchmark.
+    Follow the loose sand at 5.25 m depth over the same second of shaking.
 
-    <div class="femora-result-figure" markdown>
-    ![Nonlinear xz shear stress-strain response](../assets/examples/nonlinear-layered-soil-column/shear-hysteresis.png)
-    </div>
+    <femora-plot src="../../assets/examples/nonlinear-layered-soil-column/comparison.json" name="loops" size="standard" decimals="2">Shear stress and strain between 6 and 7 seconds.</femora-plot>
 
-=== "Deformed response"
+</details>
 
-    The optional `response.mp4` animation shows amplified horizontal
-    deformation at physical scale while preserving the physical-stratum colors
-    used throughout the site-response examples.
+<script defer src="../../javascripts/comparison.js"></script>
 
-    <div class="femora-video">
-      <video controls preload="metadata">
-        <source src="../../assets/examples/nonlinear-layered-soil-column/response.mp4" type="video/mp4">
-        Your browser does not support embedded MP4 video.
-      </video>
-    </div>
-
-## Run The Example
-
-Use **Open in Colab** for the complete browser workflow. A nonlinear analysis
-is more expensive than the elastic examples because equilibrium must be checked
-at every time step.
-
-For local export:
-
-```powershell
-python examples/site_response/nonlinear_layered_soil_column.py
-```
-
-To execute OpenSees as well:
-
-```powershell
-$env:FEMORA_OPENSEES = "D:\path\to\OpenSees.exe"
-python examples/site_response/nonlinear_layered_soil_column.py
-```
-
-The solver run writes VTKHDF fields under
-`example_outputs/nonlinear_layered_soil_column/results/`. Femora reports the
-analysis step immediately if nonlinear equilibrium cannot be reached.
-
-??? example "Complete source"
+??? example "View the complete Python script"
     ```python
-    --8<-- "examples/site_response/nonlinear_layered_soil_column.py"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:configuration"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:materials"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:assembly-and-constraints"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:loading"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:record"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:steps"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:run"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:surface"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:amplification"
+    --8<-- "examples/site_response/nonlinear_layered_soil_column.py:loop"
     ```
+
+
+**Try it yourself.** Set `motion_factor = 0.5 * GRAVITY` in step 4 and run
+the model again. How does halving the input change the width of the shear loops?

@@ -20,13 +20,13 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple, Union
 import numpy as np
 import pyvista as pv
 
+from femora.components.region.regions import ElementRegion
 from femora.core.material_base import Material
 from femora.components.mesh.general_meshparts import CompositeMesh
 from femora.components.element.elastic_beam_column import ElasticBeamColumnElement
 from femora.components.element.ghost_node import GhostNodeElement
 from femora.components.element.truss import TrussElement
 from femora.components.section.beam import ElasticSection
-from femora.core.region_base import RegionBase
 from femora.constants import FEMORA_MAX_NDF
 from femora.core.element_base import Element
 from femora.core.pattern_base import Pattern
@@ -157,7 +157,7 @@ class ConventionalSteelBracedFrame(Building):
         self.brace_E = brace_E
         self.opensees_exe = opensees_exe
 
-        self.building_region: Optional[RegionBase] = None
+        self.region: Optional[ElementRegion] = None
         self._brace_elements: List[TrussElement] = []
         self._com_node_tags: List[int] = []
         self._last_period_result: Optional[Dict[str, object]] = None
@@ -317,15 +317,22 @@ class ConventionalSteelBracedFrame(Building):
         self._add_member_self_mass(grid, model, material_density)
         grid = self._add_center_of_mass_nodes(grid, model)
 
-        self.building_region = model.region.element()
+        self.region = model.region.element()
         return model.meshpart.general.composite(
             user_name=self.name_prefix,
             mesh=grid,
-            region=self.building_region,
+            region=self.region,
         )
 
-    def create_rigid_diaphragms(self, model, verbose: bool = True) -> None:
-        """Create floor rigid diaphragms to COM nodes and fix COM vertical/rocking DOFs."""
+    def create_rigid_diaphragms(self, model, verbose: bool = True, *, include_masters_in_region: bool = True) -> None:
+        """Create floor rigid diaphragms to COM nodes and fix COM vertical/rocking DOFs.
+
+        Args:
+            model: Assembled model containing this building.
+            verbose: Print a floor-by-floor constraint summary.
+            include_masters_in_region: Include floor masses in the building
+                region's mass-proportional Rayleigh damping.
+        """
         mesh = model.assembled_mesh
         if mesh is None:
             raise ValueError("Mesh must be assembled before creating rigid diaphragms.")
@@ -392,6 +399,8 @@ class ConventionalSteelBracedFrame(Building):
                     slave_nodes=[slave_tag],
                 )
             model.constraint.sp.fix(master_tag, [0, 0, 1, 1, 1, 0])
+            if include_masters_in_region:
+                self.region.add_nodes([master_tag])
             if verbose:
                 print(f"{story:>5d}   {'created':<12}{master_tag:<12}{len(slave_tags):<10}{z_floor:<12.3f}")
 
@@ -734,7 +743,7 @@ wipeAnalysis
         node_responses: List[str] = ["displacement", "acceleration"],
     ):
         """Return an MPCO recorder scoped to this building region."""
-        if self.building_region is None:
+        if self.region is None:
             raise ValueError("Building region not found. Call build() first.")
         mesh = model.assembled_mesh
         if mesh is None:
@@ -747,7 +756,7 @@ wipeAnalysis
         region_arr = mesh.cell_data.get("Region")
         meshpart_arr = mesh.cell_data.get("MeshPartTag_celldata")
         if cores_arr is not None and region_arr is not None:
-            mask = region_arr == int(self.building_region.tag)
+            mask = region_arr == int(self.region.tag)
             if meshpart_arr is not None:
                 mask = mask & (meshpart_arr != 0)
             selected = np.unique(cores_arr[mask])
@@ -759,7 +768,7 @@ wipeAnalysis
             file_name=file_name,
             element_responses=element_responses,
             node_responses=node_responses,
-            regions=[self.building_region],
+            regions=[self.region],
             delta_t=delta_t,
             cores=cores_arg,
         )

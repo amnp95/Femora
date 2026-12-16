@@ -417,6 +417,9 @@ def _write_damping(model: "Model", out: ModelFile, element_tags: np.ndarray) -> 
         )
         damping.export(group)
         group.dataset("elements", members, "int32")
+        if kind == "rayleigh" and region.additional_nodes:
+            nodes = region.rayleigh_nodes(model.get_start_node_tag(), model.assembled_mesh.n_points)
+            group.dataset("nodes", nodes, "int32")
         counts[kind] += 1
 
 

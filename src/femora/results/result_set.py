@@ -83,7 +83,7 @@ class ResultSet:
     __doc_controls__ = {"summary": True, "members": [
         "paths", "number_of_partitions", "times", "number_of_steps",
         "available_point_responses", "available_cell_responses", "supports",
-        "mesh", "nearest_point", "point_history", "cell_history",
+        "mesh", "nearest_point", "point_history", "cell_history", "iter_blocks",
         "deformation_renderer", "close",
     ]}
 
@@ -242,19 +242,23 @@ class ResultSet:
                 raise UnsupportedResultOperation(
                     f"{type(reader).__name__} cannot select points without geometry"
                 )
-            points = reader.mesh.points
-            if points.size == 0:
-                continue
-            distances = np.linalg.norm(points - target, axis=1)
-            index = int(np.argmin(distances))
-            selection = PointSelection(
-                partition=partition,
-                index=index,
-                coordinate=tuple(float(value) for value in points[index]),
-                distance=float(distances[index]),
-            )
-            if best is None or selection.distance < best.distance:
-                best = selection
+            blocks = (reader.iter_coordinates() if hasattr(reader, "iter_coordinates")
+                      else [(0, reader.mesh.points)])
+            for start, points in blocks:
+                if points.size == 0:
+                    continue
+                distances = np.linalg.norm(points - target, axis=1)
+                index = int(np.argmin(distances))
+                selection = PointSelection(
+                    partition=partition,
+                    index=start + index,
+                    coordinate=tuple(float(value) for value in points[index]),
+                    distance=float(distances[index]),
+                )
+                if best is None or selection.distance < best.distance:
+                    best = selection
+                if best.distance == 0:
+                    break
 
         if best is None:
             raise ResultFormatError("The result set contains no selectable points")
@@ -265,11 +269,43 @@ class ResultSet:
             )
         return best
 
+    def iter_blocks(self, field: str, *, step: int = -1, partition: int = 0,
+                    location: str = "point", chunk_size: int = 100_000,
+                    start: int = 0, stop: Optional[int] = None, component: Component = None):
+        """Stream a field without constructing a mesh or full frame.
+
+        Args:
+            field: Stored response name.
+            step: Zero-based recorded sample. The default selects the last.
+            partition: Index of the input file.
+            location: Either point or cell.
+            chunk_size: Maximum number of entities per block.
+            start: First local index to read.
+            stop: Exclusive end index, or None for the rest of the partition.
+            component: Optional component name or index.
+
+        Yields:
+            Arrays from consecutive ranges of the selected partition.
+
+        Example:
+            ```python
+            for block in response.iter_blocks("displacement", component="z"):
+                print(block.max())
+            ```
+        """
+        reader = self.readers[partition]
+        if not hasattr(reader, "iter_blocks"):
+            raise UnsupportedResultOperation(f"{type(reader).__name__} cannot stream fields")
+        yield from reader.iter_blocks(field, step=step, location=location, chunk_size=chunk_size,
+                                      start=start, stop=stop, component=component)
+
     def point_history(
         self,
         response: str,
-        point: PointSelection,
+        point: Optional[PointSelection] = None,
         component: Component = None,
+        *,
+        node_tag: Optional[int] = None,
     ) -> np.ndarray:
         """Read one selected point over all recorded samples.
 
@@ -277,6 +313,8 @@ class ResultSet:
             response: Recorded field name, normally ``"displacement"``,
                 ``"velocity"``, or ``"acceleration"`` for VTKHDF.
             point: Selection returned by this result set's nearest_point().
+            node_tag: Alternatively, scan the nodeTags field in bounded blocks.
+                The first matching partition supplies the history.
             component: None for every component, or ``"x"``, ``"y"``, ``"z"``
                 or an integer component index, as supported by the reader.
 
@@ -288,6 +326,17 @@ class ResultSet:
             KeyError: The reader does not contain the requested field.
             UnsupportedResultOperation: Point histories are unsupported.
         """
+        if (point is None) == (node_tag is None):
+            raise ValueError("Provide exactly one point or node_tag")
+        if node_tag is not None:
+            for partition, reader in enumerate(self.readers):
+                start = 0
+                for tags in self.iter_blocks("nodeTags", step=0, partition=partition):
+                    matches = np.flatnonzero(tags == node_tag)
+                    if matches.size:
+                        return reader.point_history(response, start + int(matches[0]), component)
+                    start += len(tags)
+            raise KeyError(f"Node tag {node_tag} was not recorded")
         return self.readers[point.partition].point_history(
             response,
             point.index,

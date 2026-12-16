@@ -21,6 +21,7 @@ import nbformat
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIRS = (
+    ROOT / "examples" / "construction",
     ROOT / "examples" / "tutorials",
     ROOT / "examples" / "site_response",
     ROOT / "examples" / "soil_structure_interaction",
@@ -260,17 +261,38 @@ def _render_notebook(source: Path) -> str:
         and notebook.cells[0].source.startswith("# ===")
     ):
         notebook.cells.pop(0)
-    insert_at = 1 if notebook.cells and notebook.cells[0].cell_type == "markdown" else 0
-    notebook.cells[insert_at:insert_at] = [
-        nbformat.v4.new_markdown_cell(
-            COLAB_SETUP_MARKDOWN,
-            metadata={"tags": ["colab-bootstrap"]},
-        ),
-        nbformat.v4.new_code_cell(
-            _colab_setup_code(source),
-            metadata={"tags": ["colab-bootstrap"]},
-        ),
-    ]
+    # These local models use bundled FemoraX and need no OpenSees setup.
+    if source.relative_to(ROOT).as_posix() in {
+        "examples/tutorials/elastic_cantilever.py",
+        "examples/tutorials/steel02.py",
+        "examples/construction/staged_construction.py",
+        "examples/construction/embankment.py",
+        "examples/tutorials/rc_fiber_column.py",
+        "examples/tutorials/uniform_damping.py",
+        "examples/tutorials/drm_box.py",
+        "examples/site_response/partitioned_layered_soil_domain.py",
+        "examples/site_response/deconvolved_ricker_site_response.py",
+        "examples/site_response/layered_elastic_soil_column.py",
+        "examples/site_response/nonlinear_layered_soil_column.py",
+        "examples/soil_structure_interaction/laterally_loaded_pile.py",
+    }:
+        for cell in notebook.cells:
+            if cell.cell_type == "code":
+                cell.source = "\n".join(
+                    line for line in cell.source.splitlines() if not line.lstrip().startswith("# --8<--")
+                ).strip()
+    else:
+        insert_at = 1 if notebook.cells and notebook.cells[0].cell_type == "markdown" else 0
+        notebook.cells[insert_at:insert_at] = [
+            nbformat.v4.new_markdown_cell(
+                COLAB_SETUP_MARKDOWN,
+                metadata={"tags": ["colab-bootstrap"]},
+            ),
+            nbformat.v4.new_code_cell(
+                _colab_setup_code(source),
+                metadata={"tags": ["colab-bootstrap"]},
+            ),
+        ]
     notebook.cells.extend(_postprocess_cells(source))
     notebook.metadata["kernelspec"] = {
         "display_name": "Python 3",

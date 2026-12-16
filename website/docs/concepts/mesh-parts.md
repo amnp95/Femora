@@ -400,7 +400,7 @@ Transformations are useful when the same geometric idea appears in multiple loca
 
 ## Line Mesh Parts
 
-Line mesh parts represent 1D element geometry such as piles, columns, braces, or beams. They require a compatible beam element template with a section and a geometric transformation.
+Line mesh parts represent 1D element geometry such as piles, columns, braces, or beams. Beams require a section and a geometric transformation. A [truss](../tutorials/steel02.md) needs only a section. Its two end points define the axial direction.
 
 ```python
 section = model.section.beam.elastic(
@@ -440,7 +440,11 @@ column = model.meshpart.line.single_line(
 )
 ```
 
-Line mesh parts can also assign nodal mass from density and section properties. The older `mass_per_length` argument is kept for compatibility, but new models should prefer `density` when possible.
+With mesh density $\rho$, cross-sectional area $A$ and segment length $L$, each end receives $\rho A L / 2$ in each translational direction. Adjacent segments contribute to the same mass at a shared node. Beams also receive rotational inertia.
+
+For a truss, choose one mass source. Supply either the **volumetric density** through the mesh part’s `density` or the **mass per unit length** through the element’s `rho`. Femora rejects positive values for both on the same truss.
+
+The older `mass_per_length` argument is kept for compatibility, but new models should prefer `density` when possible.
 
 | Namespace call | Use case |
 | --- | --- |
