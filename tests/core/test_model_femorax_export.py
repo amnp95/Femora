@@ -369,6 +369,25 @@ def test_export_writes_a_building(tmp_path):
         assert kinds == ["pattern", "analysis"]
 
 
+def test_a_beam_force_recorder_is_written_as_a_vtkhdf_recorder(tmp_path):
+    model, _, _ = _frame(tmp_path)
+    building = list(model.meshpart.get_all())  # one composite mesh part: the members, the braces and the floor masses
+    members = model.recorder.beam_force(
+        meshparts=building, force_type="localForce", file_prefix="members", delta_t=0.01
+    )
+    model.process.add_step(members, "Record the member forces")
+    assert model.export() is True
+    with h5py.File(tmp_path / "femorax_frame_test.femorax.h5", "r") as f:
+        line_elements = np.sort(np.concatenate([g["tags"][()] for g in f["elements"].values()]))
+        group = next(g for g in f["recorders"].values() if g.attrs["file"].startswith("members"))
+        assert group.attrs["type"] == "VTKHDF"
+        assert group.attrs["file"] == "members_localForce$pid.vtkhdf"
+        assert group.attrs["responses"] == "localForce3D"
+        assert group.attrs["dT"] == 0.01
+        assert group["elements"].dtype == np.int32
+        assert group["elements"][()].tolist() == line_elements.tolist()
+
+
 def test_fibers_are_cut_as_opensees_cuts_them():
     import math
 

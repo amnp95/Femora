@@ -1055,6 +1055,63 @@ class BeamForceRecorder(Recorder):
                 raise TypeError("meshparts must be MeshPart instances or user_name strings")
         return resolved
 
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this recorder into its group of a FemoraX model file.
+
+        FemoraX records element forces in VTKHDF only, so the recorder is
+        written as one VTKHDF recorder of the mesh parts' line elements, with
+        the response ``force3D`` for ``'globalForce'`` and ``localForce3D`` for
+        ``'localForce'``: 12 values per element and record, the forces and
+        moments at both end nodes. The file is
+        ``<results folder><file_prefix>_<force_type>$pid.vtkhdf``, one file
+        for the whole model, so ``cores`` is not written. ``include_time``,
+        ``output_format`` and ``precision`` belong to the Element text recorder
+        and are not written: a VTKHDF file holds every record's time and its
+        values in double precision.
+
+        Args:
+            out: Group ``/recorders/<tag>`` of the model file.
+
+        Raises:
+            ValueError: If the recorder does not belong to a model, the model
+                has no assembled mesh, or the mesh parts hold no line
+                elements.
+        """
+        import pyvista as pv
+
+        from femora.io.export_model import element_cells
+
+        model = self._mesh_maker()
+        if model is None:
+            raise ValueError(
+                "BeamForceRecorder must belong to a Model recorder manager before export"
+            )
+        assembled = model.assembled_mesh
+        if assembled is None:
+            raise ValueError("No assembled mesh found. Assemble the model before exporting it.")
+        parts = self._resolve_meshparts()
+        lines = np.isin(assembled.celltypes, [pv.CellType.LINE, pv.CellType.POLY_LINE])
+        in_parts = np.isin(
+            np.asarray(assembled.cell_data["MeshPartTag_celldata"]),
+            [part.tag for part in parts.values()],
+        )
+        cells = np.flatnonzero(lines & in_parts & element_cells(model))
+        if cells.size == 0:
+            raise ValueError(
+                f"BeamForceRecorder {self.tag}: the mesh parts {sorted(parts)} hold no line elements"
+            )
+        name = f"{self.file_prefix}_{self.force_type}$pid.vtkhdf"
+        results_folder = _results_folder(self)
+        if results_folder != "./":
+            name = results_folder + name
+        out.attributes(
+            type="VTKHDF",
+            file=name,
+            dT=None if self.delta_t is None else float(self.delta_t),
+            responses="force3D" if self.force_type == "globalForce" else "localForce3D",
+        )
+        out.dataset("elements", model.get_start_ele_tag() + cells, "int32")
+
     @staticmethod
     def _compress_to_ranges(sorted_tags: List[int]) -> List[Union[int, tuple]]:
         """Compress a sorted list of element tags into ranges.
