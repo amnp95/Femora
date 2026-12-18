@@ -11,13 +11,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import io
 import json
 import math
 from pathlib import Path
-import re
 from urllib.request import urlopen
-from xml.etree import ElementTree
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import matplotlib
@@ -54,7 +51,6 @@ CASE_LABELS: Dict[str, str] = {
     "angle_060": "60 deg",
     "angle_090": "90 deg",
 }
-RESPONSE_GLOB = "rotated_bent_response*.vtkhdf"
 DEFAULT_TOLERANCE = 1.0e-6  # Strict 1e-6 tolerance for probe node discovery
 PILE_X = 3.809
 PILE_TOP = 5.6
@@ -105,6 +101,34 @@ def get_experiment_file(path: Path = DEFAULT_EXPERIMENT) -> Path:
     return path
 
 
+class _RecorderFiles:
+    """One recorder's VTKHDF files from an OpenSees run, opened like a FemoraX run's."""
+
+    def __init__(self, pattern: Path):
+        self._pattern = pattern
+
+    def open(self):
+        """Open the files of every partition together."""
+        return fm.results.open(str(self._pattern))
+
+
+def _case_run(case_dir: Path):
+    """Return the recorders of the single run saved for this orientation.
+
+    A FemoraX run (``model.run``) leaves a ``femora-*/results.json`` manifest; an
+    OpenSees run of the workflow leaves its VTKHDF files in ``results``.
+    """
+    manifests = list(case_dir.glob("femora-*/results.json"))
+    if len(manifests) > 1:
+        raise ValueError(f"Expected one completed run in {case_dir}, found {len(manifests)}")
+    if manifests:
+        return fm.results.load(manifests[0])
+    results = case_dir / "results"
+    if not any(results.glob("response*.vtkhdf")):
+        raise FileNotFoundError(f"No FemoraX run or OpenSees results in {case_dir}")
+    return {name: _RecorderFiles(results / f"{name}*.vtkhdf") for name in ("response", "forces")}
+
+
 def read_single_case_response(
     case_dir: Path,
     tolerance: float = DEFAULT_TOLERANCE,
@@ -140,18 +164,9 @@ def read_single_case_response(
         "ground_surface": (0.0, 0.0, 0.0),
     }
 
-    results_dir = case_dir / "results"
-    matches = sorted(results_dir.glob(RESPONSE_GLOB))
-    if not matches:
-        raise FileNotFoundError(
-            f"No VTKHDF results matching '{RESPONSE_GLOB}' in {results_dir}. "
-            f"Run the '{case_dir.name}' simulation stage first."
-        )
-
-    pattern = str(results_dir / RESPONSE_GLOB)
     probe_displacements: Dict[str, np.ndarray] = {}
 
-    with fm.results.open(pattern) as results:
+    with _case_run(case_dir)["response"].open() as results:
         raw_times = results.times
         if raw_times is None:
             raise ValueError(f"{case_dir.name}: recorder output has no physical time values")
@@ -412,48 +427,29 @@ def _base_acceleration(path: Path, time: np.ndarray, dt: float) -> np.ndarray:
     return np.interp(time, source_time, values, left=values[0], right=0.0)
 
 
-def _node_coordinates(tcl_file: Path) -> Dict[int, np.ndarray]:
-    """Read node coordinates from the exported model without loading the model."""
-    pattern = re.compile(
-        r"^\s*node\s+(\d+)\s+([-+\d.eE]+)\s+([-+\d.eE]+)\s+([-+\d.eE]+)"
-    )
-    coordinates = {}
-    with tcl_file.open(encoding="utf-8") as source:
-        for line in source:
-            match = pattern.match(line)
-            if match:
-                coordinates[int(match.group(1))] = np.asarray(match.groups()[1:], dtype=float)
-    return coordinates
+def _extract_pile_moments(run, group, time: np.ndarray, angle: int) -> None:
+    """Rotate the two signed end moments of each vertical beam into bent axes."""
+    with run["forces"].open() as results:
+        force_time = np.asarray(results.times)
+        if (not len(force_time) or not np.isfinite(force_time).all()
+                or np.any(np.diff(force_time) <= 0)
+                or abs(force_time[-1] - time[-1]) > RECORDER_DT + 0.001):
+            raise ValueError(f"Invalid pile force times at {angle} degrees")
+        reader, = results.readers
+        mesh = reader.mesh
+        # The structural region also contains the cap bricks. Keep VTK lines only.
+        beams = np.flatnonzero(mesh.celltypes == 3)
+        coordinates = mesh.points[mesh.cells_dict[3]]
+        tags = np.asarray(mesh.cell_data["eleTags"])[beams].reshape(-1)
+        forces = np.stack([
+            reader.cell_frame("force3D", step)[beams]
+            for step in range(len(force_time))
+        ])
 
-
-def _read_pile_force_xml(path: Path) -> Tuple[np.ndarray, List[dict]]:
-    """Read global beam end actions and their element/node metadata."""
-    root = ElementTree.parse(path).getroot()
-    outputs = root.findall(".//ElementOutput")
-    data = root.find(".//Data")
-    if not outputs or data is None or not data.text:
-        raise ValueError(f"Incomplete pile-force recorder: {path}")
-    rows = np.loadtxt(io.StringIO(data.text), ndmin=2)
-    expected_columns = 1 + 12 * len(outputs)
-    if rows.ndim != 2 or rows.shape[1] != expected_columns:
-        raise ValueError(f"Unexpected recorder shape {rows.shape} in {path}")
-    force_time = rows[:, 0]
-    if len(force_time) < 2 or np.any(np.diff(force_time) <= 0.0):
-        raise ValueError(f"Invalid pile-force time vector in {path}")
-    records = []
-    for index, output in enumerate(outputs):
-        records.append({
-            "element": int(output.attrib["eleTag"]),
-            "node1": int(output.attrib["node1"]),
-            "node2": int(output.attrib["node2"]),
-            "force": rows[:, 1 + 12 * index:1 + 12 * (index + 1)],
-        })
-    return force_time, records
-
-
-def _extract_pile_moments(case_dir: Path, group, time: np.ndarray, angle: int) -> None:
-    """Store unaveraged signed end moments for both piles in bent-local axes."""
-    coordinates = _node_coordinates(case_dir / "model.tcl")
+    if not np.isfinite(forces).all() or np.any(coordinates[:, 1, 2] <= coordinates[:, 0, 2]):
+        raise ValueError(f"Invalid pile forces or beam orientation at {angle} degrees")
+    # Reverse the upper end so both ends use the same section sign convention.
+    moments = np.stack((forces[:, :, 3:6], -forces[:, :, 9:12]), axis=2)
     theta = math.radians(angle)
     rotation = np.asarray([
         [math.cos(theta), math.sin(theta), 0.0],
@@ -461,41 +457,22 @@ def _extract_pile_moments(case_dir: Path, group, time: np.ndarray, angle: int) -
         [0.0, 0.0, 1.0],
     ])
     pile_group = group.create_group("pile_moments")
-    for pile in ("left", "right"):
-        paths = sorted((case_dir / "results").glob(
-            f"pile_{pile}_force_pile_{pile}_*_Core*_globalForce.xml"
-        ))
-        if len(paths) != 3:
-            raise FileNotFoundError(f"Expected three {pile} pile-force recorders in {case_dir}")
-        force_time = None
-        records = []
-        for path in paths:
-            path_time, path_records = _read_pile_force_xml(path)
-            if force_time is None:
-                force_time = path_time
-            elif not np.allclose(path_time, force_time, rtol=0, atol=1.0e-8):
-                raise ValueError(f"Pile-force recorder times disagree in {case_dir}")
-            records.extend(path_records)
-        if abs(force_time[0] - time[0]) > 0.011 or abs(force_time[-1] - time[-1]) > 0.011:
-            raise ValueError(f"Pile-force and VTKHDF durations disagree in {case_dir}")
-        records.sort(key=lambda record: coordinates[record["node1"]][2])
-        elevations, element_tags, end_numbers, local_moments = [], [], [], []
-        for record in records:
-            end1 = record["force"][:, 3:6]
-            end2 = -record["force"][:, 9:12]
-            for node, end, moments in (
-                (record["node1"], 1, end1), (record["node2"], 2, end2)
-            ):
-                elevations.append(coordinates[node][2])
-                element_tags.append(record["element"])
-                end_numbers.append(end)
-                local_moments.append(moments @ rotation.T)
+    local_x = coordinates[:, 0] @ rotation[0]
+    for pile, side in (("left", -1), ("right", 1)):
+        indices = np.flatnonzero(np.isclose(local_x, side * PILE_X))
+        if len(indices) != 27:
+            raise ValueError(f"Expected 27 beams in the {pile} pile at {angle} degrees")
+        indices = indices[np.argsort(coordinates[indices, 0, 2])]
+        elevations = coordinates[indices, :, 2].reshape(-1)
+        element_tags = np.repeat(tags[indices], 2)
+        end_numbers = np.tile([1, 2], len(indices))
+        local_moments = moments[:, indices].reshape(len(force_time), -1, 3) @ rotation.T
         destination = pile_group.create_group(pile)
         destination.create_dataset("time", data=force_time, compression="gzip")
         destination.create_dataset("elevation", data=elevations)
         destination.create_dataset("element_tag", data=element_tags)
         destination.create_dataset("end", data=end_numbers)
-        destination.create_dataset("moment_local", data=np.stack(local_moments), compression="gzip")
+        destination.create_dataset("moment_local", data=local_moments.transpose(1, 0, 2), compression="gzip")
 
 
 def extract_reduced_results(
@@ -504,7 +481,7 @@ def extract_reduced_results(
     output_file: Path,
     motion_dt: float = 0.0127,
 ) -> Path:
-    """Reduce distributed VTKHDF results to portable validation histories."""
+    """Reduce VTKHDF results to portable validation histories."""
     import h5py
 
     results_root = Path(results_root)
@@ -513,13 +490,13 @@ def extract_reduced_results(
         reduced.attrs["units"] = "SI; acceleration stored in m/s^2"
         reduced.attrs["free_field_xy_m"] = FREE_FIELD_XY
         for case_name, angle in CASE_ANGLES.items():
-            results_dir = Path(results_root) / case_name / "results"
-            if not list(results_dir.glob(RESPONSE_GLOB)):
-                raise FileNotFoundError(f"Missing VTKHDF results in {results_dir}")
+            run = _case_run(results_root / case_name)
             print(f"Reading {case_name}", flush=True)
-            with fm.results.open(str(results_dir / RESPONSE_GLOB)) as results:
+            with run["response"].open() as results:
                 time = np.asarray(results.times, dtype=float)
-                if time.ndim != 1 or len(time) < 2 or np.any(np.diff(time) <= 0):
+                if (time.ndim != 1 or len(time) < 2 or not np.isfinite(time).all()
+                        or np.any(np.diff(time) <= 0) or abs(time[0]) > RECORDER_DT
+                        or abs(time[-1] - FINAL_TIME) > RECORDER_DT + 0.001):
                     raise ValueError(f"{case_name}: invalid time vector")
                 base_x = _base_acceleration(Path(motion_file), time, motion_dt)
                 group = reduced.create_group(case_name)
@@ -551,7 +528,7 @@ def extract_reduced_results(
                     )
                     dataset.attrs["coordinate_m"] = coordinate
                     dataset.attrs["requested_depth_m"] = depth
-                _extract_pile_moments(results_root / case_name, group, time, angle)
+                _extract_pile_moments(run, group, time, angle)
             print(f"  {len(time)} samples, time {time[0]:g} to {time[-1]:g} s", flush=True)
     return output_file
 
@@ -747,11 +724,10 @@ def generate_validation_plots(
                 axis = axes[row, column]
                 calculated = group["bent_top/acceleration_local"][:, index] / GRAVITY
                 path = f"bent_top/theta_{angle}/acceleration/{channel}"
-                measured = (_experiment_series(experiment[path]) if path in experiment
-                            else np.zeros_like(experiment_time))
                 axis.plot(time, calculated, color="#1f4e79", lw=1.2, label="Numerical")
-                axis.plot(experiment_time, measured, color="#b23a48", lw=1.2,
-                          label="Experiment")
+                if path in experiment:
+                    axis.plot(experiment_time, _experiment_series(experiment[path]),
+                              color="#b23a48", lw=1.2, label="Experiment")
                 axis.set_xlim(*TIME_WINDOW)
                 _style_axis(axis)
                 if row == 0:
@@ -772,8 +748,8 @@ def generate_validation_plots(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    extract = commands.add_parser("extract", help="Reduce raw results on Stampede")
-    extract.add_argument("--results-root", type=Path, default=Path("build"))
+    extract = commands.add_parser("extract", help="Reduce the four VTKHDF runs")
+    extract.add_argument("--results-root", type=Path, required=True)
     extract.add_argument("--motion-file", type=Path, required=True)
     extract.add_argument("--motion-dt", type=float, default=0.0127)
     extract.add_argument("--output", type=Path, default=Path("rotated_bent_numerical.h5"))

@@ -9,13 +9,13 @@ This example applies the same base motion to four configurations of a
 two-pile aluminum bent. The bent's plan orientation rotates relative to the shaking direction,
 and the assigned pile yield strength also follows the thesis validation cases.
 It therefore compares those four configurations, not the isolated effect of
-rotation. All four cases share one Femora workflow.
+rotation.
 
 The bent assembly is rotated about the vertical axis to four angles:
 0 deg (aligned along the global-x shaking direction), 30 deg, 60 deg, and 90 deg
 (oriented transversely to shaking). The input motion stays in global x.
-Each orientation is solved concurrently as
-an independent remote case within a single Femora workflow.
+Each orientation is an independent case. FemoraX runs the four on one
+computer; an optional Femora workflow runs them with OpenSees on TACC.
 
 <div class="tutorial-actions" markdown>
 [:material-code-braces: View source](https://github.com/GeotechUW/Femora/blob/main/examples/soil_structure_interaction/rotated_two_pile_bent.py){ .tutorial-action .tutorial-action--source target="_blank" rel="noopener" }
@@ -52,10 +52,10 @@ The structure consists of:
   from $z = 3.9\text{ m}$ to $z = 7.28\text{ m}$) rather than a 1D line beam.
   The cap provides distributed structural mass and stiffness directly through
   its solid continuum elements. Its density is $2700\text{ kg/m}^3$; its brick
-  mass matrix is lumped, with no separate point mass added. Buried pile segments
-  use $2700\text{ kg/m}^3$; segments above grade use an effective line mass of
-  $909\text{ kg/m}$. The pile beam elements use a
-  `PDelta` geometric transformation.
+  mass matrix is lumped, with no separate point mass added. The piles carry a
+  mass per length: aluminum ($2700\text{ kg/m}^3$ times the section area)
+  below grade and an effective $909\text{ kg/m}$ above it.
+  The pile beam elements use a `PDelta` geometric transformation.
 - **Embedded beam-solid interfaces:** The two piles couple to soil below
   $z=-1\text{ m}$ and separately to the cap. The upper 1 m of soil remains in
   the model but is intentionally **not coupled to the piles**, representing an
@@ -90,21 +90,29 @@ of approximately $0.286\text{ g}$, not exactly 0.2 g despite its filename.
 Event and processing metadata are not supplied, so we do not assign this
 record an earthquake name.
 
-The numerical solution proceeds through three consecutive stages:
+The analysis states what each stage is for; FemoraX decides how:
 
-1. **Elastic gravity settling:** 100 steps ($\Delta t = 1.0\text{ s}$) with soil
-   materials set to their linear elastic stage and numerical Newmark damping
-   ($\gamma = 0.6$, $\beta = 0.3025$).
-2. **Plastic gravity settling:** 500 steps with time increments ramping from
-   0.001 to 0.1 s, with soil switched to its elastoplastic stage.
-3. **Dynamic excitation:** Pseudo-time is reset to $0.0\text{ s}$ while preserving
-   accumulated stresses and strains, after which the 50 s dynamic base motion
-   is applied using explicit differences at $\Delta t=4\times10^{-5}\text{ s}$.
+1. **Settle soil:** the soil alone comes to rest under its weight with its
+   material in the elastic stage. The piles and cap are not in the model yet:
+   their first action is their activation, so they start inactive.
+2. **Install piles and cap:** the bent is activated on the settled soil. It
+   starts stress-free, and the interfaces tie it to the soil and the cap from
+   this moment, without force.
+3. **Balance soil and bent:** the model comes to rest with the bent's weight,
+   then the soil switches to its own law and comes to rest again. The weight
+   is held and the clock is reset to 0 s.
+4. **Shake:** the 50 s base motion, explicitly, at 0.9 of the stable step
+   FemoraX computes.
 
-The gravity state is retained, but the specified settling steps alone do not
-prove equilibrium. Check residual motion and convergence before interpreting
-the shaking response. Gravity permits up to ten same-step retries, without subdivision; a failed
-dynamic step stops the job rather than silently continuing.
+FemoraX brings the model to rest by dynamic relaxation and stops a stage that
+does not reach equilibrium. The OpenSees route keeps its earlier procedure:
+the bent stands from the start, since OpenSees cannot activate elements yet;
+gravity takes 100 elastic steps ($\Delta t = 1.0\text{ s}$) and 500 plastic
+steps ramping from 0.001 to 0.1 s, with numerical Newmark damping
+($\gamma = 0.6$, $\beta = 0.3025$); the piles' masses sit on their nodes,
+rotary inertia included, since OpenSees' beams have none of their own and its
+explicit stage needs it; the shaking runs ExplicitDifference at
+$\Delta t = 4 \times 10^{-5}\text{ s}$.
 
 Recorded displacements under uniform base excitation represent motion relative
 to the moving base. Raw histories retain the initial offset from gravity
@@ -152,49 +160,45 @@ The tabs below present the core model construction blocks from
     --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:interfaces"
     ```
 
-=== "5. Gravity"
+=== "5. Excitation"
 
-    Configure the two-stage gravity initialization to establish self-weight
-    equilibrium before dynamic shaking begins.
-
-    ```python
-    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:gravity"
-    ```
-
-    Add the two analyses to the model process in order. The material-stage
-    actions change the soil behavior; they do not rebuild the mesh.
-
-    ```python
-    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:gravity-process"
-    ```
-
-=== "6. Excitation"
-
-    Define the sampled motion and the uniform-excitation pattern. The model
-    process adds this pattern after gravity, then registers the recorders and
-    resets time before dynamic analysis. There is no explicit load-freezing
-    action; self-weight remains assigned through element body forces. Neither
-    the deformed configuration nor the material state is reset.
+    Define the sampled motion and the uniform-excitation pattern. The process
+    adds this pattern after gravity. Self-weight remains assigned through
+    element body forces; neither the deformed configuration nor the material
+    state is reset.
 
     ```python
     --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:excitation"
     ```
 
-=== "7. Dynamic Analysis"
+=== "6. Recorders"
 
-    Advance the model with Femora's explicit transient analysis. The parallel
-    diagonal solver avoids a full matrix factorization at each small time step;
-    a failed step stops the run.
+    Record the motion of the whole model, and the end forces of every member
+    of the structural region. Both are VTKHDF files.
 
     ```python
-    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:dynamic"
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:recorders"
+    ```
+
+=== "7. Stages"
+
+    Settle the soil, install the bent, balance both, and shake.
+
+    ```python
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:analysis"
+    ```
+
+    The OpenSees route's gravity stage carries the earlier transient procedure:
+
+    ```python
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:opensees-gravity"
     ```
 
 ## Results
 
-The workflow automatically reduces the four solved configurations and generates
-the comparisons below. Blue curves show numerical responses; red curves or
-markers show experimental measurements. Full-domain fields are not needed to
+The comparisons below come from the OpenSees route: the workflow reduces the
+four solved configurations and generates them. Blue curves show numerical
+responses; red curves or markers show experimental measurements. Full-domain fields are not needed to
 download and inspect these comparisons. The compact numerical file retains
 acceleration histories and signed element-end moments for both piles, allowing
 the figures to be regenerated locally.
@@ -267,54 +271,76 @@ the figures to be regenerated locally.
     signed end moments. These figures demonstrate the comparison workflow and its
     remaining model discrepancies, not exact agreement or complete validation.
 
+!!! note "FemoraX and OpenSees differ here"
 
-## Workflow and Execution
+    FemoraX ties the piles to the soil exactly. OpenSees' embedded beam
+    interface ties them with a penalty, here `penalty_param=1.0e9` N/m, which
+    leaves the tie compliant. On this 1 m soil mesh the two give different
+    bents. At small strain the in-plane bent at 0 degrees has its first
+    frequency at 1.34 Hz with the penalty of 1e9, and at 1.98 Hz as the
+    penalty grows (OpenSees with 1e14; the exact tie is its limit). Under the
+    shaking FemoraX's bent responds near 1.5 Hz, the measured one near 1.1 Hz,
+    and FemoraX's bent-top peaks are about twice the measured ones at
+    0 degrees. Refining the soil near the piles to 0.125 m softens the exact
+    tie's bent by only about 7 % in frequency, so OpenSees' closer agreement
+    comes from the penalty's compliance, not from a better resolved soil. The
+    measured flexibility needs physics that neither tie has, such as gap and
+    slip between pile and soil. This page therefore keeps the OpenSees results
+    until FemoraX has such an interface.
 
-Femora coordinates model generation, parallel numerical solution, and
-cross-case response postprocessing using a structured workflow. For general
-workflow concepts and execution modes, see the
-[Workflows and Remote Execution](../concepts/workflows.md) guide.
 
-The workflow builds all four cases (`angle_000`, `angle_030`, `angle_060`, `angle_090`)
-sequentially, solves each case on 33 MPI ranks (one structural and 32 soil;
-132 ranks concurrently across the study),
-and passes the resulting partition datasets to the companion postprocessor:
+## Run the Example
 
-```python
---8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:workflow"
-```
-
-### Remote Submission
-
-Run the study directly on DesignSafe / TACC systems using Femora's remote submission
-interface:
-
-```python
---8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:submission"
-```
-
-Submit from the command line:
+Run the four angles with FemoraX, then compare them with the experiment:
 
 ```bash
 python examples/soil_structure_interaction/rotated_two_pile_bent.py
 ```
 
-Once submitted, monitor job progress or inspect intermediate logs using the
-CLI tool:
+Each angle runs in its own folder under `example_outputs/rotated_two_pile_bent`:
 
-```bash
-femora jobs track
+```python
+--8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:run"
 ```
 
-Select the submitted job in the tracker. After solving, the postprocessor
-extracts compact histories and generates experimental comparison plots remotely.
-The download package includes the reduced HDF5 file, comparison plots, model Tcl,
-motion input, and logs. Raw VTKHDF and pile-force XML files are not selected for
-download; they remain in the remote workspace subject to cluster retention.
+```python
+--8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:run-all"
+```
 
-To regenerate plots locally from the downloaded reduced file:
+The postprocessor reduces the four runs to a compact file of acceleration
+histories and signed element-end moments of both piles, then draws the
+comparisons. To regenerate the plots from that file:
 
 ```bash
 python examples/soil_structure_interaction/rotated_two_pile_bent_postprocess.py plot \
-  --numerical-file rotated_bent_numerical.h5 --output post_processing
+  --numerical-file example_outputs/rotated_two_pile_bent/rotated_bent_numerical.h5 \
+  --output post_processing
 ```
+
+## OpenSees on TACC (optional)
+
+The same model runs with OpenSees through a Femora workflow. It builds the four
+cases (`angle_000`, `angle_030`, `angle_060`, `angle_090`) sequentially,
+solves each on 33 MPI ranks (one structural and 32 soil; 132 ranks
+concurrently across the study), and reduces the results with the same
+postprocessor. For general workflow concepts, see the
+[Workflows and Remote Execution](../concepts/workflows.md) guide.
+
+```python
+--8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:workflow"
+```
+
+Set `app_id` and `allocation` for your account, then submit:
+
+```python
+--8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:submission"
+```
+
+```bash
+python examples/soil_structure_interaction/rotated_two_pile_bent.py --opensees
+femora jobs track
+```
+
+The download package includes the reduced HDF5 file, comparison plots, model
+Tcl, motion input, and logs. Raw VTKHDF files remain in the remote workspace,
+subject to cluster retention.

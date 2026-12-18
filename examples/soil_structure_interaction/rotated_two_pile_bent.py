@@ -15,13 +15,13 @@
 # is intentionally uncoupled from the soil, matching the validation model.
 # A staged base acceleration record excites the whole model uniformly in
 # global x. The piles-plus-cap assembly is rotated about global z by
-# 0, 30, 60, or 90 degrees; each angle is an independent remote case.
+# 0, 30, 60, or 90 degrees; each angle is an independent case.
 
 # %%
-"""Rotated two-pile bent tutorial with a parallel remote Femora workflow.
+"""Rotated two-pile bent: run the four angles with FemoraX; with an optional OpenSees workflow on TACC.
 
-Stages: build(angle_000/030/060/090) -> solve (4 x 33 ranks) -> postprocess/responses.
-Task functions are context callbacks; importing this module runs no simulation.
+Each angle settles the soil, installs the piles and cap, balances them, and
+shakes the bent. Importing this module runs no simulation.
 """
 
 from __future__ import annotations
@@ -36,34 +36,41 @@ from femora import Model
 from femora.utils.paths import motions_dir
 
 
-RANKS_PER_CASE = 33  # 1 structural + 32 soil partitions
+ANGLES = (0, 30, 60, 90)
 MOTION_FILE = "CFG2_ax_base_02g_avg.acc"
 POSTPROCESS = "rotated_two_pile_bent_postprocess.py"
 EXPERIMENT_FILE = "selected_experiment_processed.h5"
+OUTPUT = Path("example_outputs/rotated_two_pile_bent")
+RANKS_PER_CASE = 33  # OpenSees route: 1 structural + 32 soil partitions
 
 
-def build_model(context, angle_degrees=0):
-    """Build one rotated case in this task's folder and return its Tcl path."""
-    if angle_degrees not in (0, 30, 60, 90):
-        raise ValueError("angle_degrees must be 0, 30, 60, or 90")
+def build_model(angle_degrees, final_time=50.0, opensees=False, motion_file=None):
+    """Build one orientation with the same global shaking direction.
+
+    Args:
+        angle_degrees: Bent orientation in degrees (0, 30, 60 or 90).
+        final_time: Duration of the recorded motion to simulate in seconds.
+        opensees: Build for the OpenSees route: the bent stands from the start,
+            since OpenSees cannot activate elements yet, the piles' masses sit
+            on their nodes, and the stages carry the OpenSees procedures.
+        motion_file: Base acceleration record in g. Defaults to Femora's copy.
+
+    Returns:
+        A model ready for ``model.run()`` (FemoraX) or ``model.export_to_tcl()``
+        (OpenSees, with ``opensees=True``).
+
+    Raises:
+        ValueError: If the angle is not supported or the record is not the
+            expected 4096 finite samples.
+    """
+    if angle_degrees not in ANGLES:
+        raise ValueError("Choose 0, 30, 60 or 90 degrees.")
+    # --8<-- [start:setup]
     # The thesis input is in g; the model below uses m, N, kg, and s.
     gravity = 9.81
-    motion_dt = 0.0127
-    final_time = 50.0
-    motion_path = (Path(context.workspace) / "motions" / MOTION_FILE).resolve()
-    if not motion_path.is_file():
-        raise FileNotFoundError(f"Missing staged base motion: {motion_path}")
-    motion = np.loadtxt(motion_path)
-    if motion.ndim != 1 or motion.size < 2 or not np.isfinite(motion).all():
-        raise ValueError("Base motion must be a finite, one-column acceleration history")
-    if (motion.size - 1) * motion_dt < final_time:
-        raise ValueError("Base motion is shorter than the dynamic analysis")
-    case_dir = Path(context.output_dir).resolve()
-    results_dir = case_dir / "results"
-    case_dir.mkdir(parents=True, exist_ok=True)
-    model = Model(model_name="rotated_two_pile_bent", model_path=str(case_dir))
+    model = Model(model_name="rotated_two_pile_bent")
     model.clear_model()
-    model.set_results_folder(results_dir.resolve().as_posix())
+    # --8<-- [end:setup]
 
     #########################################################################
     # soil definition
@@ -159,45 +166,55 @@ def build_model(context, angle_degrees=0):
         vecxz_y=0.0,
         vecxz_z=0.0,
     )
-    pile_element = model.element.beam.disp(
-        ndof=6, section=pile_section, transformation=transformation, numIntgrPts=5,
+    # FemoraX lumps each beam's mass, rotary inertia included, from its mass per
+    # length: aluminum below the ground, 0.909 tonne/m above it. OpenSees' beams
+    # have no rotary inertia, which its explicit stage needs, so the OpenSees
+    # route keeps the earlier nodal masses of the line mesh parts instead.
+    embedded_pile = model.element.beam.disp(
+        ndof=6, section=pile_section, transformation=transformation,
+        numIntgrPts=5, massDens=0.0 if opensees else aluminum_density * pile_area,
     )
+    upper_pile = model.element.beam.disp(
+        ndof=6, section=pile_section, transformation=transformation,
+        numIntgrPts=5, massDens=0.0 if opensees else 909.0,
+    )
+    embedded_density = aluminum_density if opensees else None
+    upper_density = 909.0 / pile_area if opensees else None
     structure_damping = model.damping.uniform(
         dampingRatio=0.07, freql=2.2, freq2=15.0,
     )
     structure_region = model.region.element(damping=structure_damping)
-    above_density = 909.0 / pile_area  # 0.909 tonne/m line mass
     left_soil = model.meshpart.line.single_line(
-        user_name="pile_left_soil", element=pile_element, region=structure_region,
+        user_name="pile_left_soil", element=embedded_pile, region=structure_region,
         x0=-3.809, y0=0.0, z0=-14.3, x1=-3.809, y1=0.0, z1=0.0,
-        number_of_lines=19, merge_points=True, density=aluminum_density,
+        number_of_lines=19, density=embedded_density,
     )
     left_free = model.meshpart.line.single_line(
-        user_name="pile_left_free", element=pile_element, region=structure_region,
+        user_name="pile_left_free", element=upper_pile, region=structure_region,
         x0=-3.809, y0=0.0, z0=0.0, x1=-3.809, y1=0.0, z1=cap_base_z,
-        number_of_lines=6, merge_points=True, density=above_density,
+        number_of_lines=6, density=upper_density,
     )
     left_cap = model.meshpart.line.single_line(
-        user_name="pile_left_cap", element=pile_element, region=structure_region,
+        user_name="pile_left_cap", element=upper_pile, region=structure_region,
         x0=-3.809, y0=0.0, z0=cap_base_z, x1=-3.809, y1=0.0, z1=5.6,
-        number_of_lines=2, merge_points=True, density=above_density,
+        number_of_lines=2, density=upper_density,
     )
 
     # The right pile has the same three segments on the other side of the cap.
     right_soil = model.meshpart.line.single_line(
-        user_name="pile_right_soil", element=pile_element, region=structure_region,
+        user_name="pile_right_soil", element=embedded_pile, region=structure_region,
         x0=3.809, y0=0.0, z0=-14.3, x1=3.809, y1=0.0, z1=0.0,
-        number_of_lines=19, merge_points=True, density=aluminum_density,
+        number_of_lines=19, density=embedded_density,
     )
     right_free = model.meshpart.line.single_line(
-        user_name="pile_right_free", element=pile_element, region=structure_region,
+        user_name="pile_right_free", element=upper_pile, region=structure_region,
         x0=3.809, y0=0.0, z0=0.0, x1=3.809, y1=0.0, z1=cap_base_z,
-        number_of_lines=6, merge_points=True, density=above_density,
+        number_of_lines=6, density=upper_density,
     )
     right_cap = model.meshpart.line.single_line(
-        user_name="pile_right_cap", element=pile_element, region=structure_region,
+        user_name="pile_right_cap", element=upper_pile, region=structure_region,
         x0=3.809, y0=0.0, z0=cap_base_z, x1=3.809, y1=0.0, z1=5.6,
-        number_of_lines=2, merge_points=True, density=above_density,
+        number_of_lines=2, density=upper_density,
     )
     # --8<-- [end:piles]
 
@@ -205,7 +222,7 @@ def build_model(context, angle_degrees=0):
     # cap
     #########################################################################
     # --8<-- [start:cap]
-    # Solid cap, not a line beam and carrying no lumped mass.
+    # The solid cap carries its own distributed mass.
     cap_material = model.material.nd.elastic_isotropic(
         user_name="cap_mat", E=aluminum_e, nu=aluminum_nu, rho=aluminum_density,
     )
@@ -221,13 +238,9 @@ def build_model(context, angle_degrees=0):
         z_min=cap_base_z, z_max=cap_top_z,
         nx=11, ny=6, nz=3,
     )
-    left_soil.transform.rotate_z(angle=angle_degrees)
-    left_free.transform.rotate_z(angle=angle_degrees)
-    left_cap.transform.rotate_z(angle=angle_degrees)
-    right_soil.transform.rotate_z(angle=angle_degrees)
-    right_free.transform.rotate_z(angle=angle_degrees)
-    right_cap.transform.rotate_z(angle=angle_degrees)
-    cap_part.transform.rotate_z(angle=angle_degrees)
+    structure = [left_soil, left_free, left_cap, right_soil, right_free, right_cap, cap_part]
+    for part in structure:
+        part.transform.rotate_z(angle=angle_degrees)
     # --8<-- [end:cap]
 
     #########################################################################
@@ -237,37 +250,31 @@ def build_model(context, angle_degrees=0):
     # The thesis interface diameter is 1.181 m, larger than the physical pile diameter.
     interface_radius = 1.181 / 2.0
     # Only the two deeper soil grids transfer force to the piles; the top 1 m does not.
-    left_soil_interface = model.interface.beam_solid_interface(
+    # FemoraX holds each tie exactly; OpenSees enforces it with the penalty.
+    model.interface.beam_solid_interface(
         name="pile_soil_interface_left", beam_part=left_soil,
         solid_parts=["soil_grid_1", "soil_grid_2"],
         radius=interface_radius, n_peri=8, n_long=3,
         penalty_param=1.0e9, g_penalty=True,
-        write_connectivity=True, write_interface=True,
     )
-    right_soil_interface = model.interface.beam_solid_interface(
+    model.interface.beam_solid_interface(
         name="pile_soil_interface_right", beam_part=right_soil,
         solid_parts=["soil_grid_1", "soil_grid_2"],
         radius=interface_radius, n_peri=8, n_long=3,
         penalty_param=1.0e9, g_penalty=True,
-        write_connectivity=True, write_interface=True,
     )
-    left_cap_interface = model.interface.beam_solid_interface(
+    model.interface.beam_solid_interface(
         name="pile_cap_interface_left", beam_part=left_cap,
         solid_parts=["cap"], radius=interface_radius, n_peri=8, n_long=3,
         penalty_param=1.0e9, g_penalty=True,
-        write_connectivity=True, write_interface=True,
     )
-    right_cap_interface = model.interface.beam_solid_interface(
+    model.interface.beam_solid_interface(
         name="pile_cap_interface_right", beam_part=right_cap,
         solid_parts=["cap"], radius=interface_radius, n_peri=8, n_long=3,
         penalty_param=1.0e9, g_penalty=True,
-        write_connectivity=True, write_interface=True,
     )
 
-    #########################################################################
-    # assembly
-    #########################################################################
-
+    # The partitions serve OpenSeesMP only; FemoraX cuts the model itself.
     model.assembler.create_section(
         meshparts=[
             "pile_left_soil", "pile_left_free", "pile_left_cap",
@@ -279,99 +286,53 @@ def build_model(context, angle_degrees=0):
     )
     model.assembler.create_section(
         meshparts=["soil_grid_1", "soil_grid_2", "soil_grid_3"],
-        num_partitions=32,
+        num_partitions=RANKS_PER_CASE - 1,
         partition_algorithm="kd-tree",
         merge_points=True,
     )
     model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
-    # --8<-- [end:interfaces]
-
-
-    # ########################################################################
-    # constraints
-    # ########################################################################
-
     model.constraint.mp.laminar_boundary(dofs=[1, 2, 3], bounds=(-27.9, 0.0), direction=3)
     model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1.0e-3)
-
-
-    #########################################################################
-    # gravity
-    #########################################################################
-    # --8<-- [start:gravity]
-
-    # Settle under self-weight before starting the explicit dynamic solution.
-    gravity_settings = dict(
-        constraint_handler=model.analysis.constraint.transformation(),
-        numberer=model.analysis.numberer.parallelrcm(),
-        system=model.analysis.system.mumps(icntl14=400, icntl7=7),
-        test=model.analysis.test.energyincr(tol=1.0e-3, max_iter=20, print_flag=2),
-        algorithm=model.analysis.algorithm.modifiednewton(factor_once=True),
-        integrator=model.analysis.integrator.newmark(gamma=0.6, beta=0.3025),
-    )
-    gravity_elastic = model.analysis.transient(
-        name="gravity_elastic", num_steps=100, dt=1.0, **gravity_settings,
-    )
-    gravity_plastic = model.analysis.transient(
-        name="gravity_plastic", num_steps=500, dt_min=0.001, dt_max=0.1,
-        **gravity_settings,
-    )
-    # --8<-- [end:gravity]
+    # --8<-- [end:interfaces]
 
     #########################################################################
     # excitation
     #########################################################################
     # --8<-- [start:excitation]
-    # Reset the clock while keeping gravity state, then apply uniform x excitation.
-    motion_series = model.time_series.path(
-        dt=motion_dt, filePath=str(motion_path), factor=gravity,
+    record = Path(motion_file) if motion_file else motions_dir() / MOTION_FILE
+    samples = np.loadtxt(record)
+    if samples.shape != (4096,) or not np.isfinite(samples).all():
+        raise ValueError(f"Expected 4096 finite acceleration samples in {record}")
+    motion = model.time_series.path(
+        dt=0.0127, filePath=str(record.resolve()), factor=gravity,
     )
-    uniform_x = model.pattern.uniform_excitation(dof=1, time_series=motion_series)
+    excitation = model.pattern.uniform_excitation(dof=1, time_series=motion)
     # --8<-- [end:excitation]
 
     #########################################################################
-    #    recorders
+    # recorders
     #########################################################################
-    recorder_dt = 0.02
-    pile_recorder_dt = 0.01
-    response_recorder = model.recorder.vtkhdf(
-        file_base_name="rotated_bent_response.vtkhdf",
-        resp_types=["disp", "vel", "accel"],
-        delta_t=recorder_dt,
+    # --8<-- [start:recorders]
+    response = model.recorder.vtkhdf(
+        name="response", file_base_name="response.vtkhdf",
+        resp_types=["disp", "vel", "accel"], delta_t=0.02,
     )
-    left_pile_force = model.recorder.beam_force(
-        meshparts=["pile_left_soil", "pile_left_free", "pile_left_cap"],
-        force_type="globalForce",
-        file_prefix="pile_left_force",
-        output_format="xml",
-        include_time=True,
-        delta_t=pile_recorder_dt,
-        precision=16,
+    # The structural region holds the piles and the cap; the postprocessor keeps the beams.
+    forces = model.recorder.vtkhdf(
+        name="forces", file_base_name="forces.vtkhdf", region=structure_region,
+        resp_types=["force3D"], delta_t=0.01,
     )
-    right_pile_force = model.recorder.beam_force(
-        meshparts=["pile_right_soil", "pile_right_free", "pile_right_cap"],
-        force_type="globalForce",
-        file_prefix="pile_right_force",
-        output_format="xml",
-        include_time=True,
-        delta_t=pile_recorder_dt,
-        precision=16,
-    )
-    interface_recorder = model.recorder.embedded_beam_solid_interface(
-        interface=[
-            left_soil_interface, right_soil_interface,
-            left_cap_interface, right_cap_interface,
-        ],
-        dt=recorder_dt,
-    )
+    # --8<-- [end:recorders]
 
-    ###########################################################################
-    # Explicit shaking: one structural rank and 32 soil ranks per case.
-    # No retry or substepping: changing the step would change explicit stability.
-    ###########################################################################
-    # --8<-- [start:dynamic]
-    dynamic_dt = 4.0e-5
-    dynamic_analysis = model.analysis.transient(
+    #########################################################################
+    # stages
+    #########################################################################
+    # --8<-- [start:analysis]
+    # FemoraX shakes explicitly at 0.9 of its stable step. The OpenSees route keeps
+    # its earlier explicit procedure at a fixed step below its stable one, with no
+    # retries: an explicit step has no iterations to fail.
+    explicit_dt = 4.0e-5
+    opensees_shake = model.analysis.transient(
         name="dynamic",
         constraint_handler=model.analysis.constraint.transformation(),
         numberer=model.analysis.numberer.parallelplain(),
@@ -379,40 +340,112 @@ def build_model(context, angle_degrees=0):
         test=model.analysis.test.normdispincr(tol=1e-8, max_iter=1),
         algorithm=model.analysis.algorithm.linear(),
         integrator=model.analysis.integrator.explicitdifference(),
-        dt=dynamic_dt,
-        num_steps=round(final_time / dynamic_dt),
-        max_retries=0,
-        initialize=True,
+        dt=explicit_dt, num_steps=round(final_time / explicit_dt),
+        max_retries=0, initialize=True,
     )
-    # --8<-- [end:dynamic]
+    shake = model.analysis.dynamic(final_time=final_time, opensees=[opensees_shake])
+    if opensees:
+        model.process.add_step(_opensees_gravity(model), "Settle soil and bent")
+    else:
+        # The first action on these elements is activation, so they start inactive.
+        model.process.add_step(model.analysis.gravity(plastic=False), "Settle soil")
+        model.process.add_step(model.actions.activate(meshparts=structure), "Install piles and cap")
+        model.process.add_step(model.analysis.gravity(), "Balance soil and bent")
+    model.process.add_step(excitation, "Apply the horizontal base motion")
+    model.process.add_step(response, "Record the soil and structure")
+    model.process.add_step(forces, "Record pile end forces")
+    model.process.add_step(shake, "Shake the bent")
+    # --8<-- [end:analysis]
+    return model
 
-    #########################################################################
-    # process
-    ##########################################################################
-    # --8<-- [start:gravity-process]
-    model.process.add_step(model.actions.update_material_stage_to_elastic(), "Elastic gravity stage")
-    model.process.add_step(gravity_elastic, "Gravity elastic (100 steps, dt=1.0)")
-    model.process.add_step(model.actions.update_material_stage_to_plastic(), "Plastic gravity stage")
-    model.process.add_step(gravity_plastic, "Gravity plastic (500 ramped steps)")
-    model.process.add_step(uniform_x, "Uniform global-x base excitation")
-    model.process.add_step(response_recorder, "Record displacement, velocity, acceleration")
-    model.process.add_step(left_pile_force, "Record left pile end forces")
-    model.process.add_step(right_pile_force, "Record right pile end forces")
-    model.process.add_step(interface_recorder, "Record pile-soil and pile-cap interfaces")
-    model.process.add_step(model.actions.set_time(0.0), "Reset time, keeping gravity state")
-    model.process.add_step(dynamic_analysis, "Run the 50 s dynamic analysis")
-    # --8<-- [end:gravity-process]
 
-    #########################################################################
-    # export
-    #########################################################################
+# --8<-- [start:opensees-gravity]
+def _opensees_gravity(model):
+    """Return the gravity stage with the OpenSees route's transient procedure.
+
+    Args:
+        model: The model the stage belongs to.
+
+    Returns:
+        A gravity stage whose OpenSees Tcl settles the soil and bent elastically,
+        switches the soil to its own law, settles again, and resets the clock.
+    """
+    settings = dict(
+        constraint_handler=model.analysis.constraint.transformation(),
+        numberer=model.analysis.numberer.parallelrcm(),
+        system=model.analysis.system.mumps(icntl14=400, icntl7=7),
+        test=model.analysis.test.energyincr(tol=1.0e-3, max_iter=20, print_flag=2),
+        algorithm=model.analysis.algorithm.modifiednewton(factor_once=True),
+        integrator=model.analysis.integrator.newmark(gamma=0.6, beta=0.3025),
+    )
+    elastic = model.analysis.transient(
+        name="gravity_elastic", num_steps=100, dt=1.0, **settings,
+    )
+    plastic = model.analysis.transient(
+        name="gravity_plastic", num_steps=500, dt_min=0.001, dt_max=0.1, **settings,
+    )
+    return model.analysis.gravity(opensees=[
+        model.actions.update_material_stage_to_elastic(),
+        elastic,
+        model.actions.update_material_stage_to_plastic(),
+        plastic,
+        model.actions.set_time(0.0),
+    ])
+# --8<-- [end:opensees-gravity]
+
+
+# --8<-- [start:run]
+def run_case(angle_degrees, root=OUTPUT, final_time=50.0):
+    """Run one orientation with FemoraX on this computer.
+
+    Args:
+        angle_degrees: Bent orientation in degrees (0, 30, 60 or 90).
+        root: Parent folder of the cases; each angle gets ``angle_<NNN>``.
+        final_time: Duration of the recorded motion to simulate in seconds.
+
+    Returns:
+        The run's results description from ``model.run()``.
+    """
+    model = build_model(angle_degrees, final_time=final_time)
+    return model.run(output_dir=Path(root) / f"angle_{angle_degrees:03d}")
+# --8<-- [end:run]
+
+
+def build_case(context, angle_degrees=0):
+    """Export one orientation's OpenSees Tcl for the TACC workflow.
+
+    Args:
+        context: Workflow task context; its output folder receives the case.
+        angle_degrees: Bent orientation in degrees (0, 30, 60 or 90).
+
+    Returns:
+        Path of the exported ``model.tcl``.
+
+    Raises:
+        FileNotFoundError: If the staged base motion is missing.
+    """
+    motion = (Path(context.workspace) / "motions" / MOTION_FILE).resolve()
+    if not motion.is_file():
+        raise FileNotFoundError(f"Missing staged base motion: {motion}")
+    case_dir = Path(context.output_dir).resolve()
+    case_dir.mkdir(parents=True, exist_ok=True)
+    model = build_model(angle_degrees, opensees=True, motion_file=motion)
+    model.set_model_info(model_path=str(case_dir))
+    model.set_results_folder((case_dir / "results").as_posix())
     tcl_file = case_dir / "model.tcl"
-    model.export_to_tcl(filename=str(tcl_file.resolve()), progress_callback=lambda *_: None)
+    model.export_to_tcl(filename=str(tcl_file), progress_callback=lambda *_: None)
     return tcl_file
 
 
 def postprocess_results(context):
-    """Reduce remote histories and plot validation without archiving raw fields."""
+    """Reduce the workflow's four cases and plot them against the experiment.
+
+    Args:
+        context: Workflow task context with the staged postprocessor and inputs.
+
+    Returns:
+        The paths of the validation figures.
+    """
     spec = importlib.util.spec_from_file_location(
         "rotated_postprocess", context.workspace / POSTPROCESS
     )
@@ -424,7 +457,6 @@ def postprocess_results(context):
         context.workspace / "build",
         context.workspace / "motions" / MOTION_FILE,
         output / "rotated_bent_numerical.h5",
-        motion_dt=0.0127,
     )
     return module.generate_validation_plots(
         numerical, context.workspace / EXPERIMENT_FILE, output
@@ -433,25 +465,27 @@ def postprocess_results(context):
 
 # --8<-- [start:workflow]
 def build_workflow():
-    """Build four cases sequentially, then solve them in parallel."""
+    """Build the four OpenSees cases sequentially, then solve them in parallel.
+
+    Returns:
+        The OpenSees workflow of the four angles and their postprocessing.
+    """
     workflow = fm.Workflow("rotated-two-pile-bent")
     workflow.add(
         "build",
         tasks=[
-            fm.tasks.Python("angle_000", build_model, kwargs={"angle_degrees": 0}),
-            fm.tasks.Python("angle_030", build_model, kwargs={"angle_degrees": 30}),
-            fm.tasks.Python("angle_060", build_model, kwargs={"angle_degrees": 60}),
-            fm.tasks.Python("angle_090", build_model, kwargs={"angle_degrees": 90}),
+            fm.tasks.Python(f"angle_{angle:03d}", build_case, kwargs={"angle_degrees": angle})
+            for angle in ANGLES
         ],
     )
     workflow.add(
         "solve",
         parallel=True,
         tasks=[
-            fm.tasks.OpenSees("angle_000", "build/angle_000/model.tcl", ranks=RANKS_PER_CASE),
-            fm.tasks.OpenSees("angle_030", "build/angle_030/model.tcl", ranks=RANKS_PER_CASE),
-            fm.tasks.OpenSees("angle_060", "build/angle_060/model.tcl", ranks=RANKS_PER_CASE),
-            fm.tasks.OpenSees("angle_090", "build/angle_090/model.tcl", ranks=RANKS_PER_CASE),
+            fm.tasks.OpenSees(
+                f"angle_{angle:03d}", f"build/angle_{angle:03d}/model.tcl", ranks=RANKS_PER_CASE,
+            )
+            for angle in ANGLES
         ],
     )
     workflow.add(
@@ -469,7 +503,12 @@ def build_workflow():
 
 
 # --8<-- [start:submission]
-if __name__ == "__main__":
+def submit_opensees_workflow():
+    """Submit the four OpenSees cases and their postprocessing to TACC.
+
+    Returns:
+        The submitted job.
+    """
     job = fm.submit(
         function=build_workflow,
         platform="tacc",
@@ -493,4 +532,29 @@ if __name__ == "__main__":
         },
     )
     print(f"Job UUID: {job.id}")
+    return job
 # --8<-- [end:submission]
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--opensees", action="store_true",
+                        help="Submit the OpenSees workflow to TACC instead of running FemoraX here")
+    args = parser.parse_args()
+    if args.opensees:
+        submit_opensees_workflow()
+    else:
+        from rotated_two_pile_bent_postprocess import (
+            DEFAULT_EXPERIMENT, extract_reduced_results, generate_validation_plots,
+        )
+
+        # --8<-- [start:run-all]
+        for angle in ANGLES:
+            run_case(angle)
+        numerical = extract_reduced_results(
+            OUTPUT, motions_dir() / MOTION_FILE, OUTPUT / "rotated_bent_numerical.h5",
+        )
+        generate_validation_plots(numerical, DEFAULT_EXPERIMENT, OUTPUT / "plots")
+        # --8<-- [end:run-all]
