@@ -866,7 +866,7 @@ def main() -> int:
     for n in removed:
         (out / n).unlink(missing_ok=True)
     manifest_path.write_bytes(json.dumps({
-        "generator_commit": gen, "femora_package_version": "0.1.0.7", "python": sys.version.split()[0],
+        "generator_commit": gen, "femora_package_version": "0.2.0", "python": sys.version.split()[0],
         "files": {n: new_manifest[n] for n in files}}, indent=2).encode("utf-8") + b"\n")
 
     print(f"bundle written to {out}")
