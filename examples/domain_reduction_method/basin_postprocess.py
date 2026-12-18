@@ -6,8 +6,29 @@ from pathlib import Path
 import femora as fm
 
 
+def _response_pattern(case_dir):
+    """Return the VTKHDF pattern of one case's response.
+
+    Args:
+        case_dir: The case folder: a FemoraX run inside it (``femora-*``), or an
+            OpenSees run's ``results`` folder.
+
+    Returns:
+        The file pattern for ``femora.results.open``.
+
+    Raises:
+        ValueError: If the folder holds more than one FemoraX run.
+    """
+    runs = sorted(Path(case_dir).glob("femora-*/results/basin_response*.vtkhdf"))
+    folders = sorted({path.parent for path in runs})
+    if len(folders) > 1:
+        raise ValueError(f"Expected one FemoraX run in {case_dir}, found {len(folders)}")
+    folder = folders[0] if folders else Path(case_dir) / "results"
+    return str(folder / "basin_response*.vtkhdf")
+
+
 def generate_results(results_root, output_dir, final_time=2.0):
-    """Reduce results on TACC; this is a numerical check, not validation."""
+    """Reduce the nine cases' results; this is a numerical check, not validation."""
     import json
     import matplotlib
     matplotlib.use("Agg")
@@ -25,12 +46,12 @@ def generate_results(results_root, output_dir, final_time=2.0):
         axes[0, column].set_title(f"Site {site}")
         for material in ("elastic", "plastic", "no_basin"):
             case = f"site{site}_{material}"
-            response = results_root / case / "results" / "basin_response*.vtkhdf"
-            with fm.results.open(str(response)) as results:
+            with fm.results.open(_response_pattern(results_root / case)) as results:
                 time = np.asarray(results.times, dtype=float)
                 if len(time) < 2 or not np.isfinite(time).all() or np.any(np.diff(time) <= 0):
                     raise ValueError(f"{case}: invalid recorded time vector")
-                if time[-1] < final_time - 0.011:
+                # A complete run's last record lies within one recording interval (0.02 s) of the end.
+                if time[-1] < final_time - 0.021:
                     raise ValueError(f"{case}: incomplete run, last recorded time {time[-1]}")
                 summary[case] = {"samples": len(time), "last_time_s": float(time[-1]), "probes": {}}
                 for axis, (name, coordinate) in zip(axes[:, column], probes):

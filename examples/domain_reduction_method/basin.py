@@ -1,4 +1,4 @@
-"""Elastic/plastic basin: build, inspect, and export; with optional TACC workflow."""
+"""Elastic/plastic basin: build and run with FemoraX; with an optional OpenSees workflow on TACC."""
 
 from pathlib import Path
 
@@ -13,11 +13,13 @@ BASIN_MATERIAL = "elastic"  # Options: "elastic", "plastic", "no_basin".
 # Both cases use the elastic legacy density, not Example6's 1.3 tonne/m3.
 BASIN_DENSITY = 1.8
 FINAL_TIME = 27.4  # Shared duration within all three SW4 reference windows.
-DYNAMIC_DT = 0.01  # Initial implicit step; check convergence and time-step sensitivity.
+DYNAMIC_DT = 0.01  # OpenSees route only: initial implicit step.
 RECORDER_DT = 0.02
 NO_PHYSICAL_DAMPING = False  # Disable basin/host damping only; retain absorber damping.
-# Shared scratch inputs are accessible from compute nodes; Corral is not.
-DRM_ROOT = Path("/scratch/08189/amnp95/drm_inputs")
+# SW4's wave field, one record per site, in two copies: femorax/ as SW4 wrote it, and
+# opensees/ with z negated, because OpenSees negates z when it reads an H5DRM file.
+# Work storage is kept; scratch storage is purged. Corral is not mounted on compute nodes.
+DRM_ROOT = Path("/work/08189/amnp95/drm_inputs/sw4_field")
 # Top to bottom: name, density, Vp, Vs, viscous damping ratio, thickness.
 LAYERS = [
     ("layer_1", 2.14205, 669.05, 353.10, 0.0296, 8.0),
@@ -32,7 +34,23 @@ LAYERS = [
 def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
                 material=BASIN_MATERIAL, final_time=FINAL_TIME,
                 no_physical_damping=NO_PHYSICAL_DAMPING):
-    """Build the selected material and export its OpenSees model."""
+    """Build one basin case with its gravity and shaking stages.
+
+    Args:
+        drm_file: SW4 DRM record of the site. Without it only the geometry is built.
+        output_dir: Folder of this case's model, results, and OpenSees Tcl.
+        material: ``"elastic"``, ``"plastic"``, or ``"no_basin"``.
+        final_time: Duration of the shaking in seconds.
+        no_physical_damping: Remove basin and host damping; the absorber keeps its own.
+
+    Returns:
+        The model, ready for ``model.run()`` (FemoraX) or ``model.export_to_tcl()``
+        (OpenSees), or None when no DRM record is given.
+
+    Raises:
+        ValueError: If ``final_time`` or ``material`` is invalid.
+        FileNotFoundError: If ``drm_file`` does not exist.
+    """
     if not np.isfinite(final_time) or final_time <= 0:
         raise ValueError("final_time must be positive and finite")
     if material not in ("elastic", "plastic", "no_basin"):
@@ -124,7 +142,7 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
     # --8<-- [end:mesh]
 
     if drm_file is None:
-        print(f"Geometry built in {output}. Supply --drm to export the analysis.")
+        print(f"Geometry built in {output}. Pass drm_file to build the analysis.")
     else:
         # --8<-- [start:boundary]
         # 3. Partition the physical soil and add absorbing rows at sides and bottom.
@@ -146,8 +164,10 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
         # --8<-- [end:boundary]
 
         # --8<-- [start:analysis]
-        # 4. Define the analyses, loading, and recorders without running them yet.
-        # Static gravity establishes equilibrium without startup inertia.
+        # 4. Define the stages, loading, and recorders without running them yet.
+        # FemoraX brings the model to rest by dynamic relaxation and shakes it
+        # explicitly. The `opensees` components keep the OpenSees route's
+        # procedure: static gravity with Mumps, then implicit Newmark.
         # ICNTL14 increases Mumps workspace allowance; ICNTL7 selects ordering.
         # Hold the body-force loading fixed and correct equilibrium for 10 steps.
         gravity_elastic = model.analysis.static(
@@ -166,6 +186,14 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
             integrator=model.analysis.integrator.loadcontrol(incr=0.0),
             num_steps=10, max_retries=0,
         )
+        # Elastic materials ignore stage updates; the plastic basin yields after the switch.
+        gravity = model.analysis.gravity(opensees=[
+            model.actions.update_material_stage_to_elastic(),
+            gravity_elastic,
+            model.actions.update_material_stage_to_plastic(),
+            gravity_reequilibrate,
+            model.actions.set_time(0.0),
+        ])
         # The DRM file supplies the incoming layered-background wave field.
         # Identity transformation preserves its coordinates and physical units.
         drm = model.pattern.h5drm(
@@ -178,10 +206,9 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
             file_base_name="basin_response.vtkhdf",
             resp_types=["disp", "vel", "accel", "stress3D6", "strain3D6"], delta_t=RECORDER_DT,
         )
-        # Implicit Newmark uses Mumps and reuses the tangent factorization per analysis.
-        # Retry once, then halve failed steps up to three levels. The exporter
-        # resets factor-once reuse whenever dt changes, including on return.
-        dynamic = model.analysis.transient(
+        # OpenSees route: implicit Newmark with Mumps, reusing the tangent
+        # factorization; retry once, then halve failed steps up to three levels.
+        transient = model.analysis.transient(
             name="basin_response", constraint_handler=model.analysis.constraint.plain(),
             numberer=model.analysis.numberer.parallelrcm(), system=model.analysis.system.mumps(icntl14=400, icntl7=7),
             test=model.analysis.test.energyincr(tol=1.0e-4, max_iter=8, print_flag=0),
@@ -190,30 +217,60 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
             dt=DYNAMIC_DT, final_time=final_time, initialize=True, max_retries=1,
             num_sublevels=3, num_substeps=2,
         )
-        # 5. Put the full execution sequence together here, for both material cases.
-        # Elastic materials ignore stage updates. Re-equilibrate after the switch,
-        # reset the clock while keeping the gravity state, then apply the DRM wave.
-        model.process.add_step(model.actions.update_material_stage_to_elastic(), "Elastic initialization")
-        model.process.add_step(gravity_elastic, "Equilibrate self-weight")
-        model.process.add_step(model.actions.update_material_stage_to_plastic(), "Enable plastic material stage")
-        model.process.add_step(gravity_reequilibrate, "Re-equilibrate before dynamic loading")
-        model.process.add_step(model.actions.set_time(0.0), "Reset the dynamic clock")
+        dynamic = model.analysis.dynamic(final_time=final_time, opensees=[transient])
+        # 5. Put the full execution sequence together here, for all three cases.
+        model.process.add_step(gravity, "Bring the soil to rest under its weight")
         model.process.add_step(drm, "Apply the layered background wave field")
         model.process.add_step(recorder, "Record physical and absorbing domain responses")
-        model.process.add_step(dynamic, "Run implicit basin response")
-        # 6. Export only; the workflow's OpenSees task executes this Tcl remotely.
-        model.export_to_tcl(str(output / "model.tcl"), progress_callback=lambda *_: None)
-        print(f"Exported {output / 'model.tcl'}; launch with 96 MPI ranks.")
-        return output / "model.tcl"
+        model.process.add_step(dynamic, "Run the basin response")
+        return model
         # --8<-- [end:analysis]
 
+# --8<-- [start:run]
+def run_case(site, material, final_time=FINAL_TIME, root=Path("example_outputs/basin/build")):
+    """Run one site and material case with FemoraX on this computer.
+
+    Args:
+        site: SW4 site number, 1, 2, or 3.
+        material: ``"elastic"``, ``"plastic"``, or ``"no_basin"``.
+        final_time: Duration of the shaking in seconds.
+        root: Parent folder of the cases; each case gets ``site<N>_<material>``.
+
+    Returns:
+        The run's results description from ``model.run()``.
+    """
+    case_dir = Path(root) / f"site{site}_{material}"
+    model = build_model(
+        drm_file=DRM_ROOT / "femorax" / f"HaywardFault_SW4_DRM_Site{site}.h5drm",
+        output_dir=case_dir, material=material, final_time=final_time,
+    )
+    # FemoraX writes the recorders inside its own run folder.
+    model.set_results_folder("results")
+    return model.run(output_dir=case_dir)
+# --8<-- [end:run]
+
+
 def build_case(context, material, site, final_time):
-    """Use the staged scratch record for this site's material case."""
-    drm_file = DRM_ROOT / f"HaywardFault_SW4_DRM_Site{site}.h5drm"
-    return build_model(
+    """Export one case's OpenSees Tcl for the TACC workflow.
+
+    Args:
+        context: Workflow task context; its output folder receives the case.
+        material: ``"elastic"``, ``"plastic"``, or ``"no_basin"``.
+        site: SW4 site number, 1, 2, or 3.
+        final_time: Duration of the shaking in seconds.
+
+    Returns:
+        Path of the exported ``model.tcl``.
+    """
+    drm_file = DRM_ROOT / "opensees" / f"HaywardFault_SW4_DRM_Site{site}.h5drm"
+    model = build_model(
         drm_file=drm_file, output_dir=context.output_dir,
         material=material, final_time=final_time,
     )
+    tcl_file = Path(context.output_dir).resolve() / "model.tcl"
+    model.export_to_tcl(str(tcl_file), progress_callback=lambda *_: None)
+    print(f"Exported {tcl_file}; launch with 96 MPI ranks.")
+    return tcl_file
 
 
 def postprocess_results(context, final_time):
@@ -280,7 +337,12 @@ def build_workflow():
 
 
 # --8<-- [start:submission]
-if __name__ == "__main__":
+def submit_opensees_workflow():
+    """Submit the nine OpenSees cases and their postprocessing to TACC.
+
+    Returns:
+        The submitted job.
+    """
     job = fm.submit(
         function=build_workflow,
         platform="tacc",
@@ -298,4 +360,28 @@ if __name__ == "__main__":
         },
     )
     print(f"Job UUID: {job.id}")
+    return job
 # --8<-- [end:submission]
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--opensees", action="store_true",
+                        help="Submit the OpenSees workflow to TACC instead of running FemoraX here")
+    args = parser.parse_args()
+    if args.opensees:
+        submit_opensees_workflow()
+    else:
+        # --8<-- [start:run-all]
+        root = Path("example_outputs/basin/build")
+        for site in (1, 2, 3):
+            for material in ("elastic", "plastic", "no_basin"):
+                run_case(site, material, root=root)
+        from basin_postprocess import generate_results, plot_response_comparisons
+
+        responses = Path("example_outputs/basin/responses")
+        generate_results(root, responses, FINAL_TIME)
+        plot_response_comparisons(responses)
+        # --8<-- [end:run-all]
