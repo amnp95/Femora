@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 420" role="img" aria-labelledby="title desc">
   <title id="title">Rotated two-pile bent geometry and orientations</title>
-  <desc id="desc">Left: projected mesh of two segmented piles, an aluminum cap, and nonlinear soil. The soil has 30 columns and 7, 13, and 1 vertical layers; each pile has 27 beam elements. The uppermost 1 m of soil is intentionally uncoupled from the pile. Right: 30 by 30 soil cells in plan, an 11 by 6 cell cap at zero degrees, dashed pile axes at 30, 60, and 90 degrees, and fixed global-x shaking. Interface and partition details are omitted.</desc>
+  <desc id="desc">Left: projected mesh of two segmented piles, an aluminum cap, and nonlinear soil. The soil has 30 columns and 7, 13, and 1 vertical layers; each pile has 22 beam elements. The uppermost 1 m of soil is intentionally uncoupled from the pile. Right: 30 by 30 soil cells in plan, an 11 by 6 cell cap at zero degrees, dashed pile axes at 30, 60, and 90 degrees, and fixed global-x shaking. Interface details are omitted.</desc>
   <style>
     svg { --bg: #fbf9f6; --ink: #273d48; --muted: #685848; --dimension: #657984; --divider: #d9d3c9; --soil: #eadfce; --soil-plan: #eee6d9; --soil-edge: #a99d8c; --soil-grid: #b9ac98; --crust: #d7c6a9; --cap: #83a2ae; --pile: #263d49; --pile-core: #d8e5e6; --accent: #b45739; --label30: #965723; --label60: #4f6b82; --label90: #547354; }
     @media (prefers-color-scheme: dark) {
@@ -37,7 +37,7 @@
   <path d="M193 61 V220 M279 61 V220" stroke="var(--pile)" stroke-width="8"/>
   <path d="M193 61 V220 M279 61 V220" stroke="var(--pile-core)" stroke-width="3"/>
   <g fill="none" stroke="var(--pile)" stroke-width="1">
-    <path id="pile-divisions" d="M189 68 H197 M189 74.8 H197 M189 80 H197 M189 85.2 H197 M189 90.4 H197 M189 95.6 H197 M189 100.8 H197 M189 106 H197 M189 112.021 H197 M189 118.042 H197 M189 124.063 H197 M189 130.084 H197 M189 136.105 H197 M189 142.126 H197 M189 148.147 H197 M189 154.168 H197 M189 160.189 H197 M189 166.211 H197 M189 172.232 H197 M189 178.253 H197 M189 184.274 H197 M189 190.295 H197 M189 196.316 H197 M189 202.337 H197 M189 208.358 H197 M189 214.379 H197"/>
+    <path id="pile-divisions" d="M189 68 H197 M189 74.8 H197 M189 80 H197 M189 85.2 H197 M189 90.4 H197 M189 95.6 H197 M189 100.8 H197 M189 106 H197 M189 114 H197 M189 122.185 H197 M189 130.369 H197 M189 138.554 H197 M189 146.738 H197 M189 154.923 H197 M189 163.108 H197 M189 171.292 H197 M189 179.477 H197 M189 187.662 H197 M189 195.846 H197 M189 204.031 H197 M189 212.215 H197"/>
     <use href="#pile-divisions" transform="translate(86 0)"/>
   </g>
   <text x="176" y="224" text-anchor="end" font-family="Arial, sans-serif" font-size="13" fill="var(--ink)">Pile tips, z = -14.3 m</text>

@@ -166,3 +166,14 @@ generator checks symmetry and vertical equilibrium. The shared 3D viewer
 reads the brick connectivity, nodal displacements in mm and cell stresses
 in kPa from `fields.json`. The gallery uses only the small settlement
 snapshot in `stages.json`. The documentation build does not run the model.
+
+### Rotated two-pile bent
+
+Run the example once for each `ANGLE` (0, 30, 60 and 90), then run
+`python scripts/rotated_bent_plots.py example_outputs/rotated_two_pile_bent`.
+The script reads the newest run of each angle and writes `free_field.json`,
+`bent_top.json` and `moments.json`. Add `--check` to verify the saved data
+against the same runs. No test reruns the example, because each angle takes
+about 15 minutes even on a GPU. The histories keep every recorded sample
+from 10 to 40 s. The moment profiles keep the envelope at both ends of the
+left pile's 20 beams below the cap, with the measured envelopes as markers.

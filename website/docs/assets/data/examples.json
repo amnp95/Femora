@@ -115,7 +115,7 @@
       "summary": "Compare four orientations of a two-pile bent in nonlinear soil under one base motion.",
       "preview": "../assets/examples/rotated-two-pile-bent/index.html",
       "previewTitle": "Bent and soil mesh with 0, 30, 60, and 90 degree orientations",
-      "categories": ["Soil-Structure Interaction", "Nonlinear Analysis", "Interfaces", "Parallel Models"],
+      "categories": ["Soil-Structure Interaction", "Nonlinear Analysis", "Interfaces"],
       "tags": ["Fiber sections", "Base excitation", "Orientation"],
       "level": "Advanced",
       "prerequisites": ["two-pile-bent-drm", "nonlinear-layered-soil-column"]

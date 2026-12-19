@@ -14,8 +14,8 @@ rotation.
 The bent assembly is rotated about the vertical axis to four angles:
 0 deg (aligned along the global-x shaking direction), 30 deg, 60 deg, and 90 deg
 (oriented transversely to shaking). The input motion stays in global x.
-Each orientation is an independent case. FemoraX runs the four on one
-computer; an optional Femora workflow runs them with OpenSees on TACC.
+Each orientation is an independent case: set `ANGLE` in the script to 0, 30,
+60, or 90 and run it once per angle.
 
 <div class="tutorial-actions" markdown>
 [:material-code-braces: View source](https://github.com/GeotechUW/Femora/blob/main/examples/soil_structure_interaction/rotated_two_pile_bent.py){ .tutorial-action .tutorial-action--source target="_blank" rel="noopener" }
@@ -39,8 +39,10 @@ The structure consists of:
 
 - **Hollow circular aluminum piles:** Two vertical piles extending from
   $z = -14.3\text{ m}$ to $z = +5.6\text{ m}$ ($19.9\text{ m}$ total length,
-  discretized into 27 displacement-based beam-column elements: 19 in the soil,
-  six above ground, and two inside the cap). The section is
+  discretized into 22 displacement-based beam-column elements: 13 in the
+  coupled soil, one in the uncoupled top metre, six above ground, and two
+  inside the cap). Below $-1\text{ m}$ each element spans one soil element
+  layer, so the pile nodes lie on the soil layer faces. The section is
   modeled using a fiber discretization with aluminum properties ($E = 68.9\text{ GPa}$,
   $\nu = 0.33$), outer
   radius $r_o = 0.4953\text{ m}$, and inner radius $r_i = 0.449072\text{ m}$.
@@ -62,10 +64,9 @@ The structure consists of:
   approximately one-diameter free length below grade. This is a zero-transfer
   idealization, not a gap-contact law that can re-engage.
 
-The soil has frequency-based Rayleigh damping calibrated to 5% at 0.2 and 20 Hz,
-and the pile/cap region uses a 7% Uniform damping object over 2.2-15 Hz.
-These are prescribed
-model parameters, not values calibrated by this example.
+The soil has 5.47% Uniform damping over 0.541-8.46 Hz, and the pile/cap
+region 6% Uniform damping over 0.5-15 Hz. These are prescribed model
+parameters, not values calibrated by this example.
 
 !!! warning "Interface Sampling Radius vs. Physical Outer Radius"
     The physical pile outer radius is $0.4953\text{ m}$, while the interface
@@ -75,8 +76,8 @@ model parameters, not values calibrated by this example.
 
 !!! note "SI Unit Conversions"
     All input parameters are converted to consistent SI units ($\text{m}$, $\text{N}$,
-    $\text{kg}$, $\text{s}$). The soil reference shear modulus is $G = 1.0 \times 10^8\text{ Pa}$
-    and bulk modulus is $K = 3.0 \times 10^8\text{ Pa}$ at a reference mean stress
+    $\text{kg}$, $\text{s}$). The soil reference shear modulus is $G = 3.81 \times 10^7\text{ Pa}$
+    and bulk modulus is $K = 6.48 \times 10^7\text{ Pa}$ at a reference mean stress
     $p'_r = 80\text{ kPa}$ (with atmospheric pressure $p_a \approx 101\text{ kPa}$).
     The pressure threshold `liquefac1` is 5,000 Pa and `pa` is 101,000 Pa.
     Pressure-valued defaults must use the same units as the moduli.
@@ -90,7 +91,7 @@ of approximately $0.286\text{ g}$, not exactly 0.2 g despite its filename.
 Event and processing metadata are not supplied, so we do not assign this
 record an earthquake name.
 
-The analysis states what each stage is for; FemoraX decides how:
+The analysis states what each stage is for; Femora decides how:
 
 1. **Settle soil:** the soil alone comes to rest under its weight with its
    material in the elastic stage. The piles and cap are not in the model yet:
@@ -102,17 +103,10 @@ The analysis states what each stage is for; FemoraX decides how:
    then the soil switches to its own law and comes to rest again. The weight
    is held and the clock is reset to 0 s.
 4. **Shake:** the 50 s base motion, explicitly, at 0.9 of the stable step
-   FemoraX computes.
+   Femora computes.
 
-FemoraX brings the model to rest by dynamic relaxation and stops a stage that
-does not reach equilibrium. The OpenSees route keeps its earlier procedure:
-the bent stands from the start, since OpenSees cannot activate elements yet;
-gravity takes 100 elastic steps ($\Delta t = 1.0\text{ s}$) and 500 plastic
-steps ramping from 0.001 to 0.1 s, with numerical Newmark damping
-($\gamma = 0.6$, $\beta = 0.3025$); the piles' masses sit on their nodes,
-rotary inertia included, since OpenSees' beams have none of their own and its
-explicit stage needs it; the shaking runs ExplicitDifference at
-$\Delta t = 4 \times 10^{-5}\text{ s}$.
+Femora brings the model to rest by dynamic relaxation and stops a stage that
+does not reach equilibrium.
 
 Recorded displacements under uniform base excitation represent motion relative
 to the moving base. Raw histories retain the initial offset from gravity
@@ -136,7 +130,7 @@ The tabs below present the core model construction blocks from
 === "2. Piles"
 
     Define the hollow circular fiber section, `PDelta` transformation, and
-    the soil, free, and cap beam segments for both piles.
+    the soil, top, free, and cap beam segments for both piles.
 
     ```python
     --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:piles"
@@ -188,159 +182,173 @@ The tabs below present the core model construction blocks from
     --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:analysis"
     ```
 
-    The OpenSees route's gravity stage carries the earlier transient procedure:
-
-    ```python
-    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:opensees-gravity"
-    ```
-
 ## Results
 
-The comparisons below come from the OpenSees route: the workflow reduces the
-four solved configurations and generates them. Blue curves show numerical
-responses; red curves or markers show experimental measurements. Full-domain fields are not needed to
-download and inspect these comparisons. The compact numerical file retains
-acceleration histories and signed element-end moments for both piles, allowing
-the figures to be regenerated locally.
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js"></script>
+
+Each angle was run once for the full 50 s, and the plots compare the 10-40 s
+of strong shaking with the shake-table measurements. The experiment's clock
+starts 11.45 s before the record. Recorded accelerations are relative to the
+base, so the base record is added back before comparing.
 
 === "Free-Field Soil Response"
 
-    ![Free-field acceleration histories and frequency content compared with experiment](../assets/examples/rotated-two-pile-bent/free_field_acceleration_comparison.png)
+    The computed soil follows the measured phases through the strong shaking.
+    Near the surface it shakes a little more than the test: its peaks are
+    1.13, 1.17 and 1.23 times the measured ones at 0.5, 2.6 and 5.88 m depth,
+    and 0.97 times at 21 m. The curves come from the 0 degree run; at the
+    other angles the peak at 0.5 m depth is 0.40-0.41 g instead of 0.43 g.
 
-    The left column compares acceleration histories at four soil depths and at the
-    base for the 0-degree configuration. The right column compares their frequency
-    content. The prescribed base history closely follows the experimental input,
-    but this is an input consistency check rather than an independent prediction.
-    At 21 m depth the response follows the measured motion more closely than in the
-    shallow soil. At 0.5, 2.6, and 5.88 m, numerical peaks are visibly larger and
-    the spectral response is more concentrated around 2-3 Hz. The model captures
-    the main shaking interval but overpredicts shallow-soil amplification.
+    <femora-plot src="../../assets/examples/rotated-two-pile-bent/free_field.json" name="soil_ax_soilTop_global" size="full" height="190" decimals="2">Soil acceleration at 0.5 m depth.</femora-plot>
+    <femora-plot src="../../assets/examples/rotated-two-pile-bent/free_field.json" name="soil_ax_fixSoil_global" size="full" height="190" decimals="2">Soil acceleration at 2.6 m depth.</femora-plot>
+    <femora-plot src="../../assets/examples/rotated-two-pile-bent/free_field.json" name="soil_ax_tipSoil_global" size="full" height="190" decimals="2">Soil acceleration at 5.88 m depth.</femora-plot>
+    <femora-plot src="../../assets/examples/rotated-two-pile-bent/free_field.json" name="soil_ax_soilBottom_global" size="full" height="190" decimals="2">Soil acceleration at 21 m depth.</femora-plot>
 
-    Depth labels refer to requested experimental sensor depths. The nearest
-    numerical nodes are at 1.000, 3.046, 6.115, and 20.171 m depth for requests
-    of 0.5, 2.6, 5.876, and 21 m, respectively. Histories are not spatially
-    interpolated to sensor elevations, which limits this comparison.
-    The spectra use mean removal and a Hann window over 10-40 s. Their plotted
-    FFT magnitudes are not normalized for sample count or window gain; compare
-    frequency locations, not absolute spectral amplitudes across sampling rates.
+    From top to bottom: 0.5, 2.6, 5.88 and 21 m depth, 10 m from the bent.
+    Each curve is the mesh node nearest the sensor, without interpolation.
 
 === "Bent-Top Acceleration"
 
-    ![Bent-top horizontal acceleration compared with experiment for four configurations](../assets/examples/rotated-two-pile-bent/bent_top_acceleration_comparison.png)
+    The computed bent-top peaks are within about 20 % of the measured ones:
+    0.42 g against 0.45 g at 0 degrees; 0.37 g and 0.086 g against 0.46 g and
+    0.082 g at 30 degrees; 0.26 g and 0.15 g against 0.29 g and 0.19 g at
+    60 degrees; 0.19 g against 0.17 g at 90 degrees.
 
-    Columns represent the 0, 30, 60, and 90-degree configurations; rows show the
-    two bent-local horizontal components. Longitudinal histories at 0 and 30 degrees
-    reproduce much of the measured timing and amplitude, although individual peaks
-    differ. The 60-degree longitudinal response is smaller, with visible phase and
-    amplitude differences. Numerical transverse peaks are larger than the measured
-    curves at 30, 60, and 90 degrees. Since assigned pile strength also varies,
-    these differences cannot be attributed to orientation alone.
+    === "0 deg"
 
-    Acceleration is shown in g. The postprocessor adds the prescribed base motion
-    to the relative numerical acceleration before rotating into bent-local axes.
-    Experimental time is shifted by 11.45 s; the figures display 10-40 s.
-    The numerical probe is the mesh node nearest the cap-top center, not an
-    interpolated center response. In the 0-degree case it is at
-    $(-0.52, 0, 7.28)\text{ m}$.
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/bent_top.json" name="bent_000_x" size="full" height="220" decimals="2">Bent-top acceleration along the bent's local x at 0 degrees.</femora-plot>
 
-    !!! warning "Experimental Component Conventions"
+    === "30 deg"
+
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/bent_top.json" name="bent_030_x" size="full" height="220" decimals="2">Bent-top acceleration along the bent's local x at 30 degrees.</femora-plot>
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/bent_top.json" name="bent_030_y" size="full" height="220" decimals="2">Bent-top acceleration along the bent's local y at 30 degrees.</femora-plot>
+
+    === "60 deg"
+
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/bent_top.json" name="bent_060_x" size="full" height="220" decimals="2">Bent-top acceleration along the bent's local x at 60 degrees.</femora-plot>
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/bent_top.json" name="bent_060_y" size="full" height="220" decimals="2">Bent-top acceleration along the bent's local y at 60 degrees.</femora-plot>
+
+    === "90 deg"
+
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/bent_top.json" name="bent_090_y" size="full" height="220" decimals="2">Bent-top acceleration along the bent's local y at 90 degrees.</femora-plot>
+
+    The upper plot of each angle is along the bent's local x, the lower one
+    along its local y. The probe is the mesh node nearest the cap-top
+    center.
+
+    !!! warning "Experimental component conventions"
         The transverse experimental channel is named `ay_global`, whereas the
         numerical curve uses bent-local y. Its measurement-axis convention needs
         confirmation before interpreting transverse agreement quantitatively.
-        Missing experimental acceleration channels currently appear as zero curves;
-        a flat red line must not be interpreted as a measured zero response without
-        checking channel availability.
+
+    ??? example "Read the accelerations"
+        ```python
+        --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:accelerations"
+        ```
 
 === "Pile Bending Moments"
 
-    ![Left-pile local bending moment envelopes compared with experimental measurements](../assets/examples/rotated-two-pile-bent/pile_moment_comparison_all_angles.png)
+    Above the ground the computed envelopes agree with the gauges within
+    about 20 %. At the ground surface, where the moment is small and changes
+    sign, the differences are larger. Below the ground the computed moments
+    are 12-35 % smaller than measured in the upper 4 m, and generally smaller
+    still at the deeper gauges, where the moments are small.
 
-    The curves show minimum and maximum left-pile bending moments along elevation;
-    red markers are experimental envelopes at instrumented elevations. Moments are
-    in kN m. The dominant component changes from local My at 0 degrees to local Mx
-    at 90 degrees, with both components active at intermediate orientations.
-    Local My envelopes at 0 and 30 degrees follow the measured depth-wise shape
-    reasonably, but disagreement remains at individual elevations. The large
-    60-degree local Mx measurements near the upper pile are not reproduced, and
-    the 90-degree Mx envelope also differs from several measured values.
+    A few measured channels disagree with their neighbours: at 60 degrees the
+    Mxx gauge at 2.65 m reads about 10,000 kN m; at 90 degrees the gauges at
+    0.78, 0 and -3.64 m reach 6,500-10,000 kN m on one side only, and the
+    gauge at -1.04 m reads about 100 kN m between gauges of about 2,000 kN m.
+    These channels set the axis range of their plots. We have not confirmed
+    whether they are faulty.
 
-    For plotting, duplicate element-end elevations are averaged and the existing
-    elevation shift of -1.15 m is applied. Envelopes use the full recorded
-    0-50 s history, unlike the acceleration plots' 10-40 s display window.
-    The compact file preserves unaveraged
-    signed end moments. These figures demonstrate the comparison workflow and its
-    remaining model discrepancies, not exact agreement or complete validation.
+    === "0 deg"
 
-!!! note "FemoraX and OpenSees differ here"
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/moments.json" name="moment_000_Myy" size="standard" decimals="0">Left-pile moment about the bent's local y at 0 degrees.</femora-plot>
 
-    FemoraX ties the piles to the soil exactly. OpenSees' embedded beam
-    interface ties them with a penalty, here `penalty_param=1.0e9` N/m, which
-    leaves the tie compliant. On this 1 m soil mesh the two give different
-    bents. At small strain the in-plane bent at 0 degrees has its first
-    frequency at 1.34 Hz with the penalty of 1e9, and at 1.98 Hz as the
-    penalty grows (OpenSees with 1e14; the exact tie is its limit). Under the
-    shaking FemoraX's bent responds near 1.5 Hz, the measured one near 1.1 Hz,
-    and FemoraX's bent-top peaks are about twice the measured ones at
-    0 degrees. Refining the soil near the piles to 0.125 m softens the exact
-    tie's bent by only about 7 % in frequency, so OpenSees' closer agreement
-    comes from the penalty's compliance, not from a better resolved soil. The
-    measured flexibility needs physics that neither tie has, such as gap and
-    slip between pile and soil. This page therefore keeps the OpenSees results
-    until FemoraX has such an interface.
+    === "30 deg"
 
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/moments.json" name="moment_030_Myy" size="standard" decimals="0">Left-pile moment about the bent's local y at 30 degrees.</femora-plot>
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/moments.json" name="moment_030_Mxx" size="standard" decimals="0">Left-pile moment about the bent's local x at 30 degrees.</femora-plot>
+
+    === "60 deg"
+
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/moments.json" name="moment_060_Myy" size="standard" decimals="0">Left-pile moment about the bent's local y at 60 degrees.</femora-plot>
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/moments.json" name="moment_060_Mxx" size="standard" decimals="0">Left-pile moment about the bent's local x at 60 degrees.</femora-plot>
+
+    === "90 deg"
+
+        <femora-plot src="../../assets/examples/rotated-two-pile-bent/moments.json" name="moment_090_Mxx" size="standard" decimals="0">Left-pile moment about the bent's local x at 90 degrees.</femora-plot>
+
+        The elevations of the 90-degree gauges are not confirmed against the
+        test report.
+
+    The line is the largest and smallest moment at each element end over the
+    whole 50 s; the markers are the measured envelopes. Elevations are from
+    the ground surface, for the model and the gauges alike; the cap's base is
+    at 3.9 m. Each gauge reads the moment of the element it lies in, which
+    varies linearly between the element's ends.
+
+    ??? example "Compare the moments at the gauges"
+        ```python
+        --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:moments"
+        ```
+
+These comparisons show the model's remaining differences from the
+experiment, not exact agreement or complete validation.
 
 ## Run the Example
 
-Run the four angles with FemoraX, then compare them with the experiment:
+Set `ANGLE` near the top of the script, then run it from the repository root:
 
 ```bash
 python examples/soil_structure_interaction/rotated_two_pile_bent.py
 ```
 
-Each angle runs in its own folder under `example_outputs/rotated_two_pile_bent`:
+```python
+--8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:configuration"
+```
+
+Alone on one NVIDIA H200 GPU an angle takes under 15 minutes, by its step
+time; the four angles on this page shared one GPU and took 41-50 minutes
+each. Each angle runs in
+its own folder under
+`example_outputs/rotated_two_pile_bent`, and the last cells print and plot
+the comparisons with the experiment:
 
 ```python
 --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:run"
 ```
 
-```python
---8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:run-all"
-```
-
-The postprocessor reduces the four runs to a compact file of acceleration
-histories and signed element-end moments of both piles, then draws the
-comparisons. To regenerate the plots from that file:
+To update the plots on this page after running the four angles:
 
 ```bash
-python examples/soil_structure_interaction/rotated_two_pile_bent_postprocess.py plot \
-  --numerical-file example_outputs/rotated_two_pile_bent/rotated_bent_numerical.h5 \
-  --output post_processing
+python scripts/rotated_bent_plots.py example_outputs/rotated_two_pile_bent
 ```
 
-## OpenSees on TACC (optional)
+??? example "View the complete Python script"
+    ```python
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:configuration"
 
-The same model runs with OpenSees through a Femora workflow. It builds the four
-cases (`angle_000`, `angle_030`, `angle_060`, `angle_090`) sequentially,
-solves each on 33 MPI ranks (one structural and 32 soil; 132 ranks
-concurrently across the study), and reduces the results with the same
-postprocessor. For general workflow concepts, see the
-[Workflows and Remote Execution](../concepts/workflows.md) guide.
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:soil"
 
-```python
---8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:workflow"
-```
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:piles"
 
-Set `app_id` and `allocation` for your account, then submit:
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:cap"
 
-```python
---8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:submission"
-```
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:interfaces"
 
-```bash
-python examples/soil_structure_interaction/rotated_two_pile_bent.py --opensees
-femora jobs track
-```
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:excitation"
 
-The download package includes the reduced HDF5 file, comparison plots, model
-Tcl, motion input, and logs. Raw VTKHDF files remain in the remote workspace,
-subject to cluster retention.
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:recorders"
+
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:analysis"
+
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:run"
+
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:accelerations"
+
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:moments"
+
+    --8<-- "examples/soil_structure_interaction/rotated_two_pile_bent.py:plot"
+    ```

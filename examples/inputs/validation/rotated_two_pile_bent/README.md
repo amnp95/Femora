@@ -6,8 +6,10 @@ while the durable dataset is prepared in DesignSafe project `PRJ-6524`.
 
 The file contains the common experimental time vector, free-field acceleration
 records, bent-top response for 0, 30, 60, and 90 degree orientations, and pile
-bending-moment profiles. The postprocessor treats acceleration as units of `g`,
-displacement as metres, depth as metres, and moment as N m.
+bending-moment profiles. Acceleration is in `g`, displacement in metres and
+moment in kN m. The `depth` of each moment gauge is its elevation in metres
+above the ground surface (Shin 2007, Figures 5.18 and 5.23). The 90 degree
+gauge elevations are not confirmed against the test report.
 
 SHA-256:
 
