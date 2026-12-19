@@ -16,10 +16,6 @@ incoming wave field, and recording settings. The no-basin configuration assigns
 the host layer's material, density, and damping to the basin cells. Comparing
 against this background isolates the effect of the soft inclusion.
 
-<div class="tutorial-actions" markdown>
-[:material-code-braces: View source](https://github.com/GeotechUW/Femora/blob/main/examples/domain_reduction_method/basin.py){ .tutorial-action .tutorial-action--source }
-</div>
-
 ## Regional Background
 
 The incoming motions come from a physics-based **SW4 regional earthquake
@@ -394,3 +390,8 @@ assigned to the basin cells.
     starts after all solves. Solver logs and the exported Tcl come back with
     the workflow outputs; the raw VTKHDF remains in the remote workspace under
     `build/<case>/results`.
+
+??? example "View the complete Python script"
+    ```python
+    --8<-- "examples/domain_reduction_method/basin.py"
+    ```
