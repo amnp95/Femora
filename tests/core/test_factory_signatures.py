@@ -35,7 +35,6 @@ BUILTIN_FAMILIES = {
         "elastic_isotropic",
         "j2_cyclic_bounding_surface",
         "drucker_prager",
-        "linear_elastic_ggmax",
         "pressure_depend_multi_yield",
         "pressure_independ_multi_yield",
     ],

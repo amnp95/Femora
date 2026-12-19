@@ -24,7 +24,6 @@ from femora.components.material.nd import (
     DruckerPragerMaterial,
     ElasticIsotropicMaterial,
     J2CyclicBoundingSurfaceMaterial,
-    LinearElasticGGmaxMaterial,
     PressureDependMultiYieldMaterial,
     PressureIndependMultiYieldMaterial,
 )
@@ -41,7 +40,6 @@ __all__ = [
     "ElasticIsotropicMaterial",
     "ElasticUniaxialMaterial",
     "J2CyclicBoundingSurfaceMaterial",
-    "LinearElasticGGmaxMaterial",
     "PressureDependMultiYieldMaterial",
     "PressureIndependMultiYieldMaterial",
     "Steel01Material",

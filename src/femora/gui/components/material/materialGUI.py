@@ -11,7 +11,6 @@ from femora.components.material import (
     ElasticIsotropicMaterial,
     ElasticUniaxialMaterial,
     J2CyclicBoundingSurfaceMaterial,
-    LinearElasticGGmaxMaterial,
     PressureDependMultiYieldMaterial,
     PressureIndependMultiYieldMaterial,
     Steel01Material,
@@ -22,7 +21,6 @@ _GUI_MATERIAL_TYPES = {
     "nDMaterial": {
         "ElasticIsotropic": ElasticIsotropicMaterial,
         "J2CyclicBoundingSurface": J2CyclicBoundingSurfaceMaterial,
-        "LinearElasticGGmax": LinearElasticGGmaxMaterial,
         "DruckerPrager": DruckerPragerMaterial,
         "PressureDependMultiYield": PressureDependMultiYieldMaterial,
         "PressureIndependMultiYield": PressureIndependMultiYieldMaterial,

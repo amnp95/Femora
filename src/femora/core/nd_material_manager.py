@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from femora.core.material_manager import MaterialManager
@@ -16,7 +16,6 @@ from femora.components.material.nd import (
     DruckerPragerMaterial,
     ElasticIsotropicMaterial,
     J2CyclicBoundingSurfaceMaterial,
-    LinearElasticGGmaxMaterial,
     PressureDependMultiYieldMaterial,
     PressureIndependMultiYieldMaterial,
 )
@@ -55,7 +54,6 @@ class NDMaterialManager:
             "j2_cyclic_bounding_surface",
             "drucker_prager",
             "pressure_depend_multi_yield",
-            "linear_elastic_ggmax",
             "pressure_independ_multi_yield",
         ],
     }
@@ -331,63 +329,6 @@ class NDMaterialManager:
             c=c,
             noYieldSurf=noYieldSurf,
             pairs=pairs,
-        )
-        self._manager.add(material)
-        return material
-
-    def linear_elastic_ggmax(
-        self,
-        user_name: str = "Unnamed",
-        *,
-        G: float | None = None,
-        K_or_nu: float | None = None,
-        rho: float = 0.0,
-        curveType: int = 1,
-        pairs: Sequence[tuple[float, float]] | Sequence[float] | None = None,
-        param1: float | None = None,
-        param2: float | None = None,
-        param3: float | None = None,
-        name: str | None = None,
-    ) -> LinearElasticGGmaxMaterial:
-        """Create a LinearElasticGGmax material with backbone validation rules.
-
-        Args:
-            user_name: Unique label referenced in Tcl export comments under
-                the owning material manager.
-            G: Small-strain shear modulus ``G_max``, strictly greater than zero.
-            K_or_nu: Interpreted by OpenSees as Poisson's ratio in the special
-                range, otherwise as bulk modulus.
-            rho: Saturated density for mass coupling, required to be non-negative.
-            curveType: Integer backbone selector ``{0, 1, 2, 3}``.
-            pairs: User-defined backbone data for ``curveType == 0``, either as
-                a sequence of ``(gamma, G/Gmax)`` tuples or a flattened
-                sequence ``[gamma1, GG1, gamma2, GG2, ...]``.
-            param1: Curve-specific scalar used by built-in backbone types.
-            param2: Darendeli-specific parameter used when ``curveType == 3``.
-            param3: Darendeli-specific parameter used when ``curveType == 3``.
-
-        Raises:
-            ValueError: If ``G`` or ``K_or_nu`` is missing.
-            ValueError: If ``rho`` is negative or ``curveType`` is unsupported.
-            ValueError: If user-defined backbone data are malformed.
-
-        Returns:
-            material (LinearElasticGGmaxMaterial): Registered material with a model-local tag.
-
-        Note:
-            The keyword-only name alias overrides user_name when non-None.
-            Unknown keywords are rejected; component validation remains authoritative.
-        """
-        material = LinearElasticGGmaxMaterial(
-            user_name=user_name if name is None else name,
-            G=G,
-            K_or_nu=K_or_nu,
-            rho=rho,
-            curveType=curveType,
-            pairs=pairs,
-            param1=param1,
-            param2=param2,
-            param3=param3,
         )
         self._manager.add(material)
         return material
