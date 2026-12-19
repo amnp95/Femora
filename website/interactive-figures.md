@@ -224,3 +224,25 @@ basin with the no-basin background through the `series` attribute, so the
 elastic and plastic tabs share each plot's range. The histories keep every
 recorded sample of the first 20 s, which hold every peak. The bar plots hold the peak ratios at the center and near-edge
 probes, with one range for all of them.
+
+### Boundary effects in dynamic pile-soil interaction
+
+Run the example once for each `BOUNDARY` (`"Fixed"`, `"PML"` and
+`"Rayleigh"`), then run
+`python scripts/dynamic_pile_plots.py example_outputs/dynamic_pile_soil_interaction`.
+The script reads the newest run of each boundary and writes `boundaries.json`.
+Add `--check` to verify the saved data against the same runs. No test reruns
+the example, because the three runs take several minutes together. The
+histories keep every recorded sample of the 12 s: the pile head's and the
+ground's x displacement and the ground's z displacement 4 m from the pile.
+
+### Two-pile bent under DRM excitation
+
+Run the example, then
+`python scripts/two_pile_bent_plots.py example_outputs/two_pile_bent_drm`.
+The script reads the newest run and writes `response.json`. Add `--check` to
+verify the saved data against the same run. No test reruns the example,
+because the run takes about half an hour on a CPU node. The head histories
+keep every recorded sample of the 4 s. The pile envelopes keep the largest and
+smallest x displacement at each of a pile's 17 beam nodes and the bending
+moment about y at both ends of its 16 beams.

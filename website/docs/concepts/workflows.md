@@ -620,10 +620,9 @@ MPI execution requires the TACC allocation backend, not the local runner.
 
 ## Apply This To A Real Model
 
-The [dynamic pile-soil example](../examples/dynamic-pile-soil-interaction.md)
-uses these same ideas: one task creates the DRM input, a sequential stage builds
-three models, a parallel stage runs them with 8, 16, and 16 MPI ranks, and a final
-task creates response plots and a comparison movie on the cluster.
+The [basin example](../examples/basin.md) uses these same ideas: a sequential
+stage builds nine models, three parallel stages run them three at a time with
+96 MPI ranks each, and a final task reduces the responses on the cluster.
 
 The useful habit is to ask three questions for each task: **What does it need?
 Where does it write? What does it return?** Once those are clear, the workflow

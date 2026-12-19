@@ -7,16 +7,11 @@ icon: material/file-document-outline
 
 A ground-motion pulse excites a pile and its head mass. Waves travel through
 the soil, reach the edge of the finite model, and may return to the pile.
-This example compares fixed, PML, and Rayleigh boundaries to show how the
-boundary treatment changes the pile's later motion.
-
-The pile, physical soil, and incoming wave are identical in every case.
-Femora's workflow feature builds the three models, runs their analyses in
-parallel on Stampede3, and creates the comparison plots and movie there.
-
-<div class="tutorial-actions" markdown>
-[:material-code-braces: View source](https://github.com/GeotechUW/Femora/blob/main/examples/soil_structure_interaction/dynamic_pile_soil_interaction.py){ .tutorial-action .tutorial-action--source target="_blank" rel="noopener" }
-</div>
+This example compares fixed faces, perfectly matched layers (PML) and strongly
+damped Rayleigh layers to show how the outer boundary changes the pile's later
+motion. The pile, physical soil and incoming wave are identical in every case.
+Set `BOUNDARY` in the script to `"Fixed"`, `"PML"` or `"Rayleigh"` and run it
+once per boundary.
 
 ## Model
 
@@ -85,8 +80,9 @@ Rayleigh damping, where used, is assigned only to the absorbing regions.
 
 The soil box is 16 m long, 6 m wide, and 8 m deep. Its upper 2 m have a shear
 wave velocity of 190 m/s; the lower 6 m have a velocity of 240 m/s. The pile
-extends from 5 m below the ground to a head mass 2 m above it. The analysis
-runs for 12 seconds with a 0.001-second time step.
+extends from 5 m below the ground to a head mass 2 m above it. Its 16 beam
+elements carry a density of 2,400 kg/m3 besides the 25 t head mass. The
+analysis runs for 12 seconds, explicitly, at 0.9 of the stable time step.
 
 ## Apply The Same Incident Wave
 
@@ -101,8 +97,6 @@ case.
 </div>
 
 ## Change Only The Outer Boundary
-
-The workflow creates the following three cases automatically:
 
 - `Fixed` constrains the exterior side and bottom faces. Waves reflect from
   these faces, providing the baseline response.
@@ -121,246 +115,168 @@ PML's 10% supplementary damping is not its total attenuation, and neither
 Rayleigh target is a constant damping ratio at every frequency.
 
 PML and Rayleigh therefore add cells outside the physical soil mesh; they do
-not replace or reshape the physical domain. Each case writes to a separate
-output directory so its response can be compared without overwriting another
-case.
+not replace or reshape the physical domain. Each case writes to its own output
+folder.
 
-## Build The Model
+## Model Construction
 
-These tabs follow the main modeling steps in `build_model()`. They explain
-what each part contributes and show selected code from the example. Variables
-such as `model`, `soil_parts`, and `pile_section` are defined by the surrounding
-script; the excerpts are not separate runnable programs.
+The tabs below present the model construction blocks from
+`dynamic_pile_soil_interaction.py`.
 
 === "1. Soil"
 
-    Create two elastic soil layers and mesh them with uniform brick elements.
-    Assign each layer its shear wave velocity and density. Keep the physical
-    soil undamped so the boundary treatments, rather than added soil damping,
-    control the differences between cases.
-
-    Inside the layer loop, convert the wave velocity to elastic stiffness and
-    create the brick element:
+    Create two undamped elastic soil layers from their shear wave velocities
+    and densities, and mesh each with uniform brick elements.
 
     ```python
-    density = unit_weight * 1000.0 / gravity
-    shear_modulus = density * vs**2
-    material = model.material.nd.elastic_isotropic(
-        user_name=f"{name}_material",
-        E=2.0 * shear_modulus * 1.3,
-        nu=0.3,
-        rho=density,
-    )
-    element = model.element.brick.std(ndof=3, material=material)
-    ```
-
-    Inside the block loop, mesh that layer with uniform spacing:
-
-    ```python
-    model.meshpart.volume.geometric_rectangular_grid(
-        user_name=part_name,
-        element=element,
-        region=soil_region,
-        x_min=block_x_min,
-        x_max=block_x_max,
-        y_min=block_y_min,
-        y_max=block_y_max,
-        z_min=z_min,
-        z_max=z_max,
-        nx=nx,
-        ny=ny,
-        nz=layer_nz,
-        x_ratio=1.0,
-        y_ratio=1.0,
-        z_ratio=1.0,
-    )
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:soil"
     ```
 
 === "2. Pile"
 
-    Create an elastic beam-column pile along the vertical axis, from -5 m to
-    +2 m, using 16 elements. Its section defines the axial, bending, and
-    torsional stiffness. Add a 25,000 kg lumped mass at the head in the
-    x direction, where the incoming wave excites the model.
+    Define the elastic pile section and its beams, couple the pile to both
+    soil layers with an embedded interface, and add the head mass along x.
 
     ```python
-    pile_element = model.element.beam.disp(
-        ndof=6,
-        section=pile_section,
-        transformation=transformation,
-        numIntgrPts=5,
-    )
-    model.meshpart.line.single_line(
-        user_name="pile",
-        element=pile_element,
-        x0=0.0,
-        y0=0.0,
-        z0=PILE_BOTTOM,
-        x1=0.0,
-        y1=0.0,
-        z1=PILE_HEAD,
-        number_of_lines=PILE_ELEMENTS,
-    )
-    model.mass.meshpart.closest_point(
-        meshpart_name="pile",
-        xyz=(0.0, 0.0, PILE_HEAD),
-        mass_vec=(25_000.0, 0.0, 0.0),
-        combine="override",
-    )
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:pile"
     ```
 
-=== "3. Interface"
+=== "3. Boundary"
 
-    Embed the pile in the soil using a beam-solid interface. It couples the
-    pile's motion to the surrounding brick elements without requiring the
-    beam and soil nodes to coincide. `beam_part` identifies the pile mesh;
-    `solid_parts` identifies the soil meshes to which it is coupled.
+    Add the absorbing layers chosen by `BOUNDARY`, assemble the model, and fix
+    the exterior faces. PML nodes carry nine degrees of freedom, so their
+    fixity lists nine flags.
 
     ```python
-    pile_soil_interface = model.interface.beam_solid_interface(
-        name="pile_soil_interface",
-        beam_part="pile",
-        solid_parts=soil_parts,
-        radius=radius,
-        n_peri=8,
-        n_long=3,
-        penalty_param=1.0e12,
-        g_penalty=True,
-    )
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:boundary"
     ```
 
-=== "4. Boundary"
+=== "4. Wave Field and Recorder"
 
-    Leave the ground surface free and constrain the outer sides and base.
-    For Fixed, no absorbing shell is added. For PML or Rayleigh, add the
-    corresponding shell outside the physical soil before applying fixities
-    at its exterior faces. Only the absorbing region receives the additional
-    damping described above.
+    Apply the DRM wave field and record displacement, velocity and
+    acceleration of the whole model as one VTKHDF file.
 
     ```python
-    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:boundary-treatment"
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:loading"
     ```
 
-=== "5. DRM load"
+=== "5. Incoming Wave"
 
-    Generate the shared H5DRM file once from the two-layer soil profile and
-    the prescribed surface pulse. Each model reads that same file and applies
-    the wave field at the DRM boundary. This keeps the incoming excitation
-    identical while the outer boundary treatment changes.
+    Deconvolve the surface pulse through the two layers and write the DRM
+    file the wave field reads.
 
     ```python
-    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:drm-input"
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:drm"
     ```
 
-=== "6. Analysis"
+=== "6. Stage and Run"
 
-    Assemble and partition each model, then define its transient analysis
-    with the Newmark integrator and a 0.001-second time step. Record
-    displacement through the 12-second run. After all three solves finish,
-    the postprocessor extracts the pile-head motion and renders the movie.
+    Apply the wave field, start the recorder, and shake the pile for 12 s.
 
     ```python
-    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:analysis-and-process"
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:analysis"
+
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:run"
     ```
 
-## Run As A Remote Workflow
+## Results
 
-The example uses one workflow with four steps. All of the work below runs
-remotely; the submitted Python code generates the large model and DRM files
-on Stampede3 rather than uploading them from your computer.
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js"></script>
 
-1. Create the common DRM input once.
-2. Build the Fixed, PML, and Rayleigh models.
-3. Solve all three models concurrently: 8 MPI ranks for Fixed, 16 for PML,
-   and 16 for Rayleigh, using 40 of the node's 48 rank slots.
-4. Extract the pile-head histories and create the plots and movie after every
-   analysis finishes.
+Each boundary was run once for the full 12 s.
 
-The returned archive contains the plots, displacement CSVs, movie, Tcl models,
-and solver logs. The much larger VTKHDF recorder files remain in the remote
-working directory and are not included by default.
-
-## Results And Post-Processing
-
-These results come from the complete 12-second remote analysis. Each panel
-compares one absorbing treatment with the same fixed-boundary baseline.
-
-<div class="femora-result-figure" markdown>
-![Side-by-side pile-head x displacement comparisons: Fixed versus PML, and Fixed versus Rayleigh](../assets/examples/dynamic-pile-soil-interaction/pile-head-x-displacement.png)
+<femora-plot src="../../assets/examples/dynamic-pile-soil-interaction/boundaries.json" name="head_x" size="full" legend="only">Legend of the boundary plots.</femora-plot>
+<femora-plot src="../../assets/examples/dynamic-pile-soil-interaction/boundaries.json" name="head_x" size="full" height="260" decimals="2" legend="none">Pile-head x displacement for the three boundaries.</femora-plot>
+<div class="plot-row plot-cols-2">
+<femora-plot src="../../assets/examples/dynamic-pile-soil-interaction/boundaries.json" name="ground_x" size="full" height="220" decimals="3" legend="none">Ground x displacement 4 m from the pile.</femora-plot>
+<femora-plot src="../../assets/examples/dynamic-pile-soil-interaction/boundaries.json" name="ground_z" size="full" height="220" decimals="3" legend="none">Ground z displacement 4 m from the pile.</femora-plot>
 </div>
 
-The initial x-response peaks are similar, at about 8.4 mm. With no physical
-soil damping or absorbing layer, the fixed-boundary response keeps oscillating
-at nearly constant amplitude. The PML response decays gradually, while the
-strongly damped Rayleigh-layer response decays much faster.
+The first peaks agree within 2 %, at about 8.7 mm: the pulse reaches the
+pile before any reflection returns. With fixed faces the pile then keeps
+oscillating at nearly constant amplitude, because the reflected waves have
+nowhere to go in the undamped soil. The Rayleigh layers return part of each
+wave, so the pile still moves 5.2 mm between 2 and 4 s and 1.1 mm after 8 s.
+The PML lets the waves leave: after 8 s the pile moves less than 0.1 mm.
 
-The Rayleigh case has both a thicker absorbing region and a much higher
-damping target, which helps explain its faster decay. However, these curves
-measure pile-head motion, not reflected waves directly: faster decay alone
-does not establish that one boundary reproduces an unbounded soil domain
-more accurately.
+Faster decay alone does not show that a boundary reproduces an unbounded soil
+domain. As a separate check, not part of this script, the same pile was run in
+a box three times as long and six times as wide with the same PML. Over the
+whole 12 s the pile head differs from the wider box's by at most 6 % of its
+peak with the PML, 41 % with the Rayleigh layers and 111 % with fixed faces.
 
-<video controls preload="metadata" playsinline style="width: 100%;"
-       poster="../../assets/examples/dynamic-pile-soil-interaction/boundary-comparison-preview.png">
-  <source src="../../assets/examples/dynamic-pile-soil-interaction/boundary-comparison.mp4" type="video/mp4">
-  Your browser does not support embedded video.
-</video>
+## Parallel execution
 
-[Download the comparison movie](../assets/examples/dynamic-pile-soil-interaction/boundary-comparison.mp4)
+=== "CPU threads"
 
-The movie shows the 12-second simulation over 24 seconds, at 20 frames per
-second. The top row shows soil layers and the pile; the bottom row shows
-x-displacement contours. All panels use a quarter cut, perspective projection,
-and 20-times displacement magnification. The red pile-head sphere is symbolic.
+    On a single computer, check which solver Femora will use.
 
-The postprocessor reads displacement at the pile head, `(0, 0, 2)` m. The CSV
-files retain all three components; the comparison plot focuses on x, the
-direction of the applied motion. No separate postprocessing command is needed:
-the workflow runs it on Stampede3.
-
-## Submit The Example
-
-You need a DesignSafe account with access to Stampede3, an eligible allocation,
-and access to a registered Femora workflow app. The app's remote environment
-must provide Femora, OpenSeesMP, and the rendering dependencies.
-
-At the bottom of the example file, edit the `settings` passed to `fm.submit()`.
-Use the app ID and allocation available to your account:
-
-```python
-settings={
-    "app_id": "YOUR_REGISTERED_FEMORA_APP",
-    "system": "stampede3",
-    "queue": "skx-dev",
-    "allocation": "YOUR_ALLOCATION",
-    "nodes": 1,
-    "cores_per_node": 48,
-    "minutes": 120,
-}
-```
-
-Then submit from your Femora checkout:
-
-```bash
-python examples/soil_structure_interaction/dynamic_pile_soil_interaction.py
-```
-
-Femora prompts for your DesignSafe login and prints a job UUID after
-submission. The remote workflow creates and runs all three cases automatically.
-To check progress and download the completed outputs, open:
-
-```bash
-femora jobs track
-```
-
-Press **L** to log in, select your job, and press **Enter** for details or **D**
-to download its outputs after completion. Keep the returned job UUID; do not
-submit the example again merely to check its status.
-
-For the general workflow API, see the
-[step-by-step workflow guide](../concepts/workflows.md).
-
-??? example "Complete source"
     ```python
-    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py"
+    import femora as fm
+
+    fm.info()
+    ```
+
+    If the report shows OpenMP, give the run line in step 6 a thread count.
+    The threads share one mesh and write one recorder file.
+
+    ```python
+    results = model.run(output_dir=OUTPUT, threads=16)
+    ```
+
+    Leave out `threads` to use the solver's default.
+
+=== "GPU"
+
+    With a GPU build of the solver, `fm.info()` names the GPU backend on its
+    `model.run()` line, and step 6 runs on the GPU unchanged. To use a build
+    that is not installed with Femora, set `FEMORA_FEMORAX` to its executable
+    before starting Python.
+
+    ```bash
+    export FEMORA_FEMORAX=/path/to/femorax
+    ```
+
+    On one NVIDIA H200 the `PML` case takes under 3 minutes.
+
+=== "Distributed computing"
+
+    With an MPI-enabled build of the solver, the `Fixed` and `Rayleigh` cases
+    can run on several processes. Replace the run line in step 6 with the
+    model export.
+
+    ```python
+    model.export("dynamic_pile_soil_interaction.femorax.h5")
+    ```
+
+    Launch four processes from the folder containing the exported model.
+
+    ```bash
+    mpiexec -n 4 femorax run dynamic_pile_soil_interaction.femorax.h5
+    ```
+
+    The solver cuts the model into one piece per process and keeps the pile
+    in one piece with the soil it is tied to. PML elements run in one process
+    for now, so the `PML` case uses threads or a GPU.
+
+??? example "View the complete Python script"
+    ```python
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:configuration"
+
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:soil"
+
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:pile"
+
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:boundary"
+
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:loading"
+
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:drm"
+
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:analysis"
+
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:run"
+
+    --8<-- "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py:response"
     ```

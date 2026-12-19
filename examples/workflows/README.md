@@ -281,7 +281,7 @@ subject to the execution platform's storage-retention policy.
 Keep `fm.submit(...)` under an `if __name__ == "__main__":` guard so importing
 the source on the remote machine does not submit another job.
 For a complete scientific example, see
-[the dynamic-pile workflow](../soil_structure_interaction/dynamic_pile_soil_interaction.py).
+[the basin workflow](../domain_reduction_method/basin.py).
 
 ### Task Arguments
 

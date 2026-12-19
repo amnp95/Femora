@@ -94,7 +94,7 @@
       "preview": "../assets/examples/dynamic-pile-soil-interaction/index.html",
       "previewTitle": "Dynamic pile in layered soil with a quarter-cut view",
       "categories": ["Soil-Structure Interaction", "Wave Propagation", "Interfaces"],
-      "tags": ["Dynamic", "Rayleigh damping", "H5DRM", "Embedded pile"],
+      "tags": ["Dynamic", "PML", "Rayleigh damping", "H5DRM", "Embedded pile"],
       "level": "Advanced",
       "prerequisites": ["laterally-loaded-pile"]
     },
@@ -104,8 +104,8 @@
       "summary": "Connect two embedded piles with an elevated beam and recover their response to a DRM wave pulse.",
       "preview": "../assets/examples/two-pile-bent-drm/index.html",
       "previewTitle": "Two-pile bent and center mass schematic",
-      "categories": ["Soil-Structure Interaction", "Wave Propagation", "Interfaces", "Parallel Models"],
-      "tags": ["Two piles", "H5DRM", "PML", "16 ranks"],
+      "categories": ["Soil-Structure Interaction", "Wave Propagation", "Interfaces"],
+      "tags": ["Two piles", "H5DRM", "PML", "Explicit"],
       "level": "Advanced",
       "prerequisites": ["dynamic-pile-soil-interaction"]
     },
