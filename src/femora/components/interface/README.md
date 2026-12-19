@@ -212,7 +212,6 @@ No other parts of Femora were modified.
 
 * **Decomposition safe IDs** - store `vtkGlobalCellIds` or point indices, not sequential tags.
 * **Performance** - reuse `pykdtree` for nearest-point queries.
-* **GUI** - interface dialogs live under `src/femora/gui/components/interface/` and use the same manager-owned API (`beam_solid_interface`, `node_interface`, `get_all()`).
 * **Custom events** - add your own `FemoraEvent.XYZ` and emit from anywhere; interfaces may subscribe.
 
 ---

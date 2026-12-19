@@ -32,7 +32,7 @@ Whether you are a researcher performing large-scale parametric studies or an eng
 - [Architecture Overview](#architecture-overview)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
-- [Working Modes](#working-modes)
+- [Python API](#python-api)
 - [Examples](#examples)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
@@ -54,7 +54,6 @@ Whether you are a researcher performing large-scale parametric studies or an eng
 | **Full OpenSees Coverage** | Access all elements, materials, constraints, recorders, analysis types, and algorithms available in OpenSees |
 | **Built-in Visualization** | Interactive 3D visualization powered by PyVista for model inspection and result analysis |
 | **OpenSees TCL Export** | Seamless export to OpenSees TCL scripts for direct simulation |
-| **Dual Interface** | Both a scriptable **headless mode** (pure Python API) and an interactive **GUI mode** (Qt-based) |
 | **Interfaces & Constraints** | Advanced interface elements for soil-structure interaction, contact, and coupling |
 
 ---
@@ -78,8 +77,7 @@ femora/
 ├── drm/            # Domain Reduction Method components
 ├── interface/      # Interface and coupling elements
 ├── partitioner/    # METIS-based domain decomposition
-├── process/        # Analysis process management
-└── gui/            # Qt-based graphical user interface
+└── process/        # Analysis process management
 ```
 
 All components are accessible through the top-level `femora` module via a single import.
@@ -96,11 +94,8 @@ All components are accessible through the top-level `femora` module via a single
 ### Option 1: Install from PyPI (Recommended)
 
 ```bash
-# Headless / scripting use (no GUI)
+# Basic installation
 pip install femora
-
-# With GUI support (Qt-based interface)
-pip install femora[gui]
 
 # Full installation with all optional dependencies
 pip install femora[all]
@@ -115,8 +110,7 @@ pip install femora[jupyter]
 git clone https://github.com/amnp95/Femora.git
 cd Femora
 
-pip install -e .            # Basic (headless) installation
-pip install -e ".[gui]"     # With GUI support
+pip install -e .            # Basic installation
 pip install -e ".[all]"     # Full installation with all dependencies
 ```
 
@@ -221,11 +215,7 @@ For a complete walkthrough including seismic loading, boundary conditions, and a
 
 ---
 
-## Working Modes
-
-FEMORA supports two complementary working modes:
-
-### Headless Mode (Pure Python API)
+## Python API
 
 Use the full Python API for programmatic model creation — ideal for automation, batch processing, parametric studies, and integration into larger workflows or CI/CD pipelines.
 
@@ -239,14 +229,6 @@ model.element.brick.std(...)
 model.meshpart.volume.uniform_rectangular_grid(...)
 model.assembler.assemble()
 model.export_to_tcl("model.tcl")
-```
-
-### GUI Mode (Qt Interface)
-
-Install GUI dependencies with:
-
-```bash
-pip install femora[gui]
 ```
 
 ---
