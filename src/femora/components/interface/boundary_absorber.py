@@ -18,6 +18,7 @@ from numpy import (
     abs,
     arange,
     array,
+    column_stack,
     concatenate,
     float32,
     full,
@@ -53,6 +54,33 @@ def _suppress_vtk_clip_warning():
             vtk.vtkObject.GlobalWarningDisplayOn()
         else:
             vtk.vtkObject.GlobalWarningDisplayOff()
+
+
+def _pml_box_references(centers, box):
+    """Return each PML element's reference point and outward normal.
+
+    This is the classification OpenSees' ``Box`` mesh type intends: an element beside
+    a side face, an edge or a corner of the regular domain gets that face's, edge's or
+    corner's outward normal, and a reference point on the domain's boundary. The top
+    is a free surface, so no normal points up.
+
+    Args:
+        centers: Element centres, shape ``(n, 3)``.
+        box: ``(xc, yc, zc, width_x, width_y, depth)``: the centre of the regular
+            domain's top face and its dimensions, as OpenSees' ``Box`` parameters.
+
+    Returns:
+        numpy.ndarray: Shape ``(n, 6)``, rows ``xref yref zref nx ny nz``: the
+        parameters of OpenSees' ``General`` mesh type for each element.
+    """
+    xc, yc, zc, width_x, width_y, depth = box
+    x, y, z = centers[:, 0], centers[:, 1], centers[:, 2]
+    nx = where(x < xc - width_x / 2, -1.0, where(x < xc + width_x / 2, 0.0, 1.0))
+    ny = where(y < yc - width_y / 2, -1.0, where(y < yc + width_y / 2, 0.0, 1.0))
+    nz = where(z < zc - depth, -1.0, 0.0)
+    return column_stack(
+        (xc + nx * width_x / 2, yc + ny * width_y / 2, zc + nz * depth, nx, ny, nz)
+    )
 
 
 def _normalize_absorber_kwargs(
@@ -354,7 +382,6 @@ def apply_rectangular_absorbing_layer(mesh_maker: "Model", config: dict) -> bool
 
     if boundary_type == "PML":
         ele_tags = unique(absorbing.cell_data["ElementTag"])
-        pml_tags = {}
 
         xmin, xmax, ymin, ymax, zmin, zmax = mesh.bounds
         rd_width_x = xmax - xmin
@@ -363,6 +390,17 @@ def apply_rectangular_absorbing_layer(mesh_maker: "Model", config: dict) -> bool
         rd_center_x = (xmax + xmin) / 2
         rd_center_y = (ymax + ymin) / 2
         rd_center_z = zmax
+
+        # OpenSees' Box mesh type classifies every element as if its centre were the
+        # origin (the centre is computed in a commented-out block), which leaves the
+        # layer unstretched. Each element is classified here from its own centre and
+        # written with the General mesh type: one PML element per brick type and
+        # face, edge or corner region of the layer.
+        references = _pml_box_references(
+            absorbing.cell_centers().points,
+            (rd_center_x, rd_center_y, rd_center_z, rd_width_x, rd_width_y, rd_depth),
+        )
+        pml_element_tags = absorbing.cell_data["ElementTag"].copy()
 
         for tag in ele_tags:
             ele = mesh_maker.element.get(tag)
@@ -379,31 +417,25 @@ def apply_rectangular_absorbing_layer(mesh_maker: "Model", config: dict) -> bool
                     f"boundary elements should have an ElasticIsotropic material not {mat.material_name} {mat.material_type}"
                 )
 
-            pml_ele = mesh_maker.element.brick.pml3d(
-                ndof=ndof,
-                material=mat,
-                gamma=0.5,
-                beta=0.25,
-                eta=1.0 / 12.0,
-                ksi=1.0 / 48.0,
-                PML_Thickness=num_layers * dx,
-                m=2,
-                R=1.0e-8,
-                meshType="Box",
-                meshTypeParameters=[
-                    rd_center_x,
-                    rd_center_y,
-                    rd_center_z,
-                    rd_width_x,
-                    rd_width_y,
-                    rd_depth,
-                ],
-            )
+            cells_of_tag = absorbing.cell_data["ElementTag"] == tag
+            for reference in unique(references[cells_of_tag], axis=0):
+                pml_ele = mesh_maker.element.brick.pml3d(
+                    ndof=ndof,
+                    material=mat,
+                    gamma=0.5,
+                    beta=0.25,
+                    eta=1.0 / 12.0,
+                    ksi=1.0 / 48.0,
+                    PML_Thickness=num_layers * dx,
+                    m=2,
+                    R=1.0e-8,
+                    meshType="General",
+                    meshTypeParameters=[float(value) for value in reference],
+                )
+                cells = cells_of_tag & (references == reference).all(axis=1)
+                pml_element_tags[cells] = pml_ele.tag
 
-            pml_tags[tag] = pml_ele.tag
-
-        for tag in ele_tags:
-            absorbing.cell_data["ElementTag"][absorbing.cell_data["ElementTag"] == tag] = pml_tags[tag]
+        absorbing.cell_data["ElementTag"] = pml_element_tags
 
     if num_partitions > 1:
         if partition_algo == "metis":

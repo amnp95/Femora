@@ -76,6 +76,54 @@ def test_boundary_absorber_applies_after_assembly(mesh_maker):
     assert np.unique(np.round(points, decimals=8), axis=0).shape[0] == len(points)
 
 
+def test_pml_absorber_gives_each_region_its_own_reference(mesh_maker):
+    """Each PML element carries the General parameters of its own face, edge or corner."""
+    mat = mesh_maker.material.add(
+        ElasticIsotropicMaterial(user_name="mat", E=2.0e8, nu=0.25, rho=2000.0)
+    )
+    ele = mesh_maker.element.brick.std(ndof=3, material=mat)
+    mesh_maker.meshpart.volume.uniform_rectangular_grid(
+        user_name="box",
+        element=ele,
+        x_min=-1.0,
+        x_max=1.0,
+        y_min=-1.0,
+        y_max=1.0,
+        z_min=-2.0,
+        z_max=0.0,
+        nx=2,
+        ny=2,
+        nz=2,
+    )
+    mesh_maker.interface.boundary.absorber(
+        num_layers=2,
+        num_partitions=0,
+        partition_algo="kd-tree",
+        geometry="Rectangular",
+        type="PML",
+        rayleigh_damping=0.05,
+        match_damping=False,
+    )
+    mesh_maker.assembler.create_section(meshparts=["box"], num_partitions=0, merge_points=True)
+    mesh_maker.assembler.assemble(merge_points=True)
+    mesh = mesh_maker.assembled_mesh
+    centers = mesh.cell_centers().points
+    regions = set()
+    for center, tag in zip(centers, mesh.cell_data["ElementTag"]):
+        element = mesh_maker.element.get(int(tag))
+        if element.element_type != "PML3D":
+            continue
+        cx, cy, cz = center
+        nx = -1.0 if cx < -1.0 else (1.0 if cx > 1.0 else 0.0)
+        ny = -1.0 if cy < -1.0 else (1.0 if cy > 1.0 else 0.0)
+        nz = -1.0 if cz < -2.0 else 0.0
+        assert element.meshType == "General"
+        assert element.meshTypeParameters == [nx, ny, -2.0 if nz else 0.0, nx, ny, nz]
+        regions.add((nx, ny, nz))
+    # Four sides, the base, eight edges and four corners.
+    assert len(regions) == 17
+
+
 def test_interface_manager_has_boundary_namespace(mesh_maker):
     assert hasattr(mesh_maker.interface, "boundary")
     assert callable(mesh_maker.interface.boundary.absorber)

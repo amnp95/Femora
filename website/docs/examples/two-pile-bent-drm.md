@@ -26,11 +26,11 @@ No material damping is assigned to the physical soil.
 
 The piles lie at `x = -2.5` m and `x = +2.5` m, with `y = 0`. Both extend from
 `z = -5` m to `z = +3` m. Each has 16 beam-column elements and a circular
-1.5 m diameter elastic section. Two connecting beam segments meet at
-`(0, 0, 3)` m. At this joint, we assign a 25,000 kg nodal mass to represent
-lateral inertia in the x direction. The beams themselves carry a density of
-2,400 kg/m3, about 47 t above the ground, with their rotary inertia. The
-connecting beam uses the same section as the piles and can bend; it is not a
+1.5 m diameter elastic section. Two connecting beam segments, of five elements
+each, meet at `(0, 0, 3)` m. At this joint, we assign a 25,000 kg nodal mass to
+represent lateral inertia in the x direction. The beams themselves carry a
+density of 2,400 kg/m3, about 47 t above the ground, with their rotary inertia.
+The connecting beam uses the same section as the piles and can bend; it is not a
 rigid cap.
 
 The beam ends share structural nodes with the pile heads, so the structure
@@ -149,7 +149,7 @@ All three locations reach their largest displacement near 0.21 s, about
 7.8 mm, then the motion dies out as the waves leave through the PML: after
 2 s the bent is at rest. The two pile heads move almost together, consistent
 with the symmetric bent and the vertically incident wave, and the beam center
-follows with a slightly larger peak (7.87 mm against 7.82 mm). Similar motion
+follows with a slightly larger peak (7.88 mm against 7.83 mm). Similar motion
 does not make the connecting beam rigid; it remains an elastic part of the
 model.
 
@@ -194,7 +194,7 @@ or one GPU.
     export FEMORA_FEMORAX=/path/to/femorax
     ```
 
-    On one NVIDIA H200 the run takes under 10 minutes.
+    On one NVIDIA H200 the run takes about a minute.
 
 ??? example "View the complete Python script"
     ```python

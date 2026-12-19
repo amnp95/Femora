@@ -80,11 +80,11 @@ model.meshpart.line.single_line(
 )
 model.meshpart.line.single_line(
     user_name="cap_left", element=beam,
-    x0=-2.5, y0=0.0, z0=3.0, x1=0.0, y1=0.0, z1=3.0, number_of_lines=16,
+    x0=-2.5, y0=0.0, z0=3.0, x1=0.0, y1=0.0, z1=3.0, number_of_lines=5,
 )
 model.meshpart.line.single_line(
     user_name="cap_right", element=beam,
-    x0=2.5, y0=0.0, z0=3.0, x1=0.0, y1=0.0, z1=3.0, number_of_lines=16,
+    x0=2.5, y0=0.0, z0=3.0, x1=0.0, y1=0.0, z1=3.0, number_of_lines=5,
 )
 # Each buried pile is tied to the soil; the parts above the ground stay free.
 model.interface.beam_solid_interface(

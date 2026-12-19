@@ -33,6 +33,10 @@ class PML3DElement(Element):
         - ``meshType`` must be ``box`` or ``general`` (case-insensitive).
         - ``meshTypeParameters`` must provide six numeric values describing the
           local PML mesh orientation and extent.
+        - OpenSees' ``box`` mesh type classifies every element as if its centre
+          were the origin, so a box centred there is not stretched at all. The
+          boundary absorber writes ``general`` with each element's own reference
+          point and normal instead.
         - Either ``alpha0`` and ``beta0`` must both be supplied, or neither.
 
     Attributes:

@@ -804,17 +804,25 @@ def test_export_writes_a_pml_layer(tmp_path):
     with h5py.File(tmp_path / "femorax_pml_test.femorax.h5", "r") as f:
         assert tuple(f.attrs["schema_version"]) == SCHEMA_VERSION
         groups = [f[f"elements/{name}"] for name in f["elements"]]
-        (pml,) = [group for group in groups if group.attrs["type"] == "PML"]
-        assert pml.attrs["material"] == soil.tag
-        assert pml.attrs["thickness"] == 1.0
-        assert pml.attrs["mesh_type"] == "Box"
-        np.testing.assert_allclose(pml.attrs["mesh_parameters"], [0.0, 0.0, 0.0, 2.0, 2.0, 2.0])
-        np.testing.assert_allclose(pml.attrs["newmark"], [0.5, 0.25, 1.0 / 12.0, 1.0 / 48.0])
-        assert pml.attrs["m"] == 2.0 and pml.attrs["R"] == 1.0e-8
-        assert "Cp" not in pml.attrs and "alpha0" not in pml.attrs and "beta0" not in pml.attrs
-        assert pml["connectivity"].shape[1] == 8
+        pmls = [group for group in groups if group.attrs["type"] == "PML"]
+        # One group per face, edge and corner region of the layer: four sides, the base,
+        # eight edges and four corners, each with its own reference point and normal.
+        assert len(pmls) == 17
         ndf = dict(zip(f["nodes/tags"][:], f["nodes/ndf"][:]))
-        assert {int(ndf[n]) for n in pml["connectivity"][:].ravel()} == {9}
+        normals = set()
+        for pml in pmls:
+            assert pml.attrs["material"] == soil.tag
+            assert pml.attrs["thickness"] == 1.0
+            assert pml.attrs["mesh_type"] == "General"
+            np.testing.assert_allclose(pml.attrs["newmark"], [0.5, 0.25, 1.0 / 12.0, 1.0 / 48.0])
+            assert pml.attrs["m"] == 2.0 and pml.attrs["R"] == 1.0e-8
+            assert "Cp" not in pml.attrs and "alpha0" not in pml.attrs and "beta0" not in pml.attrs
+            assert pml["connectivity"].shape[1] == 8
+            assert {int(ndf[n]) for n in pml["connectivity"][:].ravel()} == {9}
+            normals.add(tuple(pml.attrs["mesh_parameters"][3:]))
+        assert len(normals) == 17
+        (side,) = [pml for pml in pmls if tuple(pml.attrs["mesh_parameters"][3:]) == (1.0, 0.0, 0.0)]
+        np.testing.assert_allclose(side.attrs["mesh_parameters"], [1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
         assert "equal_dof" in f["constraints/mp"]
 
 
