@@ -150,6 +150,11 @@ function draw(host, plot, width = 500, height = 306) {
     svg(chart, "path", {stroke: "currentColor", "stroke-opacity": .7, "stroke-dasharray": "6 4",
       d: `M${left} ${y.project(plot.yReference)}H${right}`});
   }
+  // Vertical references, such as a section's yield moment, take one value or a list.
+  for (const value of [plot.xReference].flat().filter(Number.isFinite)) {
+    svg(chart, "path", {stroke: "currentColor", "stroke-opacity": .7, "stroke-dasharray": "6 4",
+      d: `M${x.project(value)} ${top}V${bottom}`});
+  }
   if (legendMode === "only") return host.replaceChildren(legend);
   if (!preview) inspect(chart, fragment, samples, plot, format);
   host.replaceChildren(fragment);

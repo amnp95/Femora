@@ -30,6 +30,8 @@ MOTION_DT = 0.0127
 EXPERIMENT_TIME_SHIFT = 11.45
 WINDOW = (10.0, 40.0)
 PILE_X = 3.809
+PILE_OUTER_RADIUS = 0.4953
+PILE_INNER_RADIUS = 0.449072
 CAP_BASE = 3.9
 CAP_TOP = 7.28
 # Free-field channel and sensor depth in metres, 10 m from the bent.
@@ -73,27 +75,43 @@ def history(time, values):
     return [[round(float(t), 2), round(float(v), 4)] for t, v in zip(time[keep], values[keep], strict=True)]
 
 
-def acceleration_plot(time, model, measured_time, measured):
-    """Overlay a computed and a measured acceleration history.
+def acceleration_plot(label, time, model, measured_time, measured=None):
+    """Overlay a computed and, where it was recorded, a measured acceleration history.
 
     Args:
+        label: The plot's vertical axis label, with its unit.
         time: Computed sample times in seconds.
         model: Computed acceleration in g.
         measured_time: Measured sample times on the record's clock.
-        measured: Measured acceleration in g.
+        measured: Measured acceleration in g, or None where the test has no sensor.
 
     Returns:
         A line plot for the shared documentation viewer.
     """
     if not np.isfinite(model).all() or abs(time[-1] - 50.0) > 0.03:
         raise ValueError("Expected a finite history to 50 s")
-    return {
-        "x": "Time (s)", "y": "Acceleration (g)",
-        "series": [
-            {"label": "Femora", "kind": "line", "points": history(time, model)},
-            {"label": "Experiment", "kind": "line", "points": history(measured_time, measured)},
-        ],
-    }
+    series = [{"label": "Femora", "kind": "line", "points": history(time, model)}]
+    if measured is not None:
+        series.append({"label": "Experiment", "kind": "line", "points": history(measured_time, measured)})
+    return {"x": "Time (s)", "y": label, "xTicks": [10, 15, 20, 25, 30, 35, 40], "series": series}
+
+
+def share_ticks(plots, axis, step):
+    """Give a group of plots one symmetric axis, so their panels compare at a glance.
+
+    Args:
+        plots: The plots of one grid, changed in place.
+        axis: ``"x"`` or ``"y"``.
+        step: Spacing of the ticks.
+    """
+    column = 0 if axis == "x" else 1
+    peak = max(abs(point[column]) for plot in plots for series in plot["series"] for point in series["points"])
+    count = math.ceil(peak / step - 1e-9)
+    ticks = [round(i * step, 6) for i in range(-count, count + 1)]
+    if float(step).is_integer():
+        ticks = [int(tick) for tick in ticks]
+    for plot in plots:
+        plot[f"{axis}Ticks"] = ticks
 
 
 def accelerations(results, angle, measured_time, experiment):
@@ -129,14 +147,17 @@ def accelerations(results, angle, measured_time, experiment):
     # The transverse channel is named ay_global; its axis convention is unconfirmed.
     for component, channel in (("x", "ax_local"), ("y", "ay_global")):
         path = f"bent_top/theta_{angle}/acceleration/{channel}"
-        if path in experiment:
-            plots[f"bent_{angle:03d}_{component}"] = acceleration_plot(
-                time, bent[component], measured_time, experiment[f"{path}/values"][0])
+        measured = experiment[f"{path}/values"][0] if path in experiment else None
+        # The stored 90-degree channel has the opposite sign of the 30 and 60 degree ones.
+        if measured is not None and angle == 90:
+            measured = -measured
+        plots[f"bent_{angle:03d}_{component}"] = acceleration_plot(
+            f"{angle}°, local {component} (g)", time, bent[component], measured_time, measured)
     if angle == 0:
-        for channel, _ in SOIL_SENSORS:
+        for channel, depth in SOIL_SENSORS:
             measured = experiment[f"free_field/acceleration/{channel}/values"][0]
-            plots[f"soil_{channel}"] = acceleration_plot(time, soil[channel] / GRAVITY,
-                                                        measured_time, measured)
+            plots[f"soil_{channel}"] = acceleration_plot(
+                f"{depth:.3g} m depth, acceleration (g)", time, soil[channel] / GRAVITY, measured_time, measured)
     return plots
 
 
@@ -167,31 +188,35 @@ def moments(results, angle, experiment):
     if not np.all(end_z[:, 1] > end_z[:, 0]):
         raise ValueError("Expected each beam's first end to be its lower end")
 
+    # The section's first yield moment: the yield stress times its elastic section modulus.
+    yield_stress = 255.0e3 if angle in (0, 90) else 130.0e3  # kPa
+    modulus = math.pi * (PILE_OUTER_RADIUS**4 - PILE_INNER_RADIUS**4) / (4.0 * PILE_OUTER_RADIUS)
+    yield_moment = round(yield_stress * modulus, 1)
     plots, rows = {}, []
     # Bending about the bent's local x and local y, in global components.
-    for component, axis_x, axis_y in (("Mxx", math.cos(theta), math.sin(theta)),
-                                      ("Myy", -math.sin(theta), math.cos(theta))):
+    for component, local, axis_x, axis_y in (("Mxx", "Local Mx", math.cos(theta), math.sin(theta)),
+                                             ("Myy", "Local My", -math.sin(theta), math.cos(theta))):
         path = f"theta_{angle}/{component}"
-        if path not in experiment:
-            continue
         lower = (end_forces[:, left, 3] * axis_x + end_forces[:, left, 4] * axis_y) / 1000
         upper = -(end_forces[:, left, 9] * axis_x + end_forces[:, left, 10] * axis_y) / 1000
         elevation = end_z.ravel()
         maximum = np.column_stack((lower.max(axis=0), upper.max(axis=0))).ravel()
         minimum = np.column_stack((lower.min(axis=0), upper.min(axis=0))).ravel()
-        gauge_z = experiment[f"{path}/depth"][()]
-        gauge = experiment[f"{path}/moment"][()]
         envelope = [[round(float(m), 1), round(float(z), 3)] for m, z in zip(maximum, elevation)]
         envelope += [[round(float(m), 1), round(float(z), 3)] for m, z in zip(minimum, elevation)]
+        plot = {
+            "x": f"{local} (kN m)", "y": f"{angle}°, elevation (m)", "yTicks": [-15, -10, -5, 0, 5],
+            "xReference": [-yield_moment, yield_moment],
+            "series": [{"label": "Femora", "kind": "line", "points": envelope, "breaks": [len(elevation)]}],
+        }
+        plots[f"moment_{angle:03d}_{component}"] = plot
+        if path not in experiment:
+            continue
+        gauge_z = experiment[f"{path}/depth"][()]
+        gauge = experiment[f"{path}/moment"][()]
         measured = [[round(float(m), 1), round(float(z), 3)] for m, z in zip(gauge.max(axis=1), gauge_z)]
         measured += [[round(float(m), 1), round(float(z), 3)] for m, z in zip(gauge.min(axis=1), gauge_z)]
-        plots[f"moment_{angle:03d}_{component}"] = {
-            "x": f"Left pile {component} (kN m)", "y": "Elevation (m)",
-            "series": [
-                {"label": "Femora", "kind": "line", "points": envelope, "breaks": [len(elevation)]},
-                {"label": "Experiment", "kind": "scatter", "points": measured},
-            ],
-        }
+        plot["series"].append({"label": "Experiment", "kind": "scatter", "points": measured})
         for z, values in zip(gauge_z, gauge):
             beam = np.flatnonzero((end_z[:, 0] <= z + 1e-6) & (z <= end_z[:, 1] + 1e-6))[0]
             weight = (z - end_z[beam, 0]) / (end_z[beam, 1] - end_z[beam, 0])
@@ -219,10 +244,15 @@ def main():
             plots, angle_rows = moments(results, angle, experiment)
             outputs["moments.json"].update(plots)
             rows += angle_rows
+    # Each grid shares its axes, as the panels of one figure.
+    share_ticks(outputs["free_field.json"].values(), "y", 0.25)
+    share_ticks(outputs["bent_top.json"].values(), "y", 0.25)
+    share_ticks(outputs["moments.json"].values(), "x", 6000.0)
 
-    for name, plots in {**outputs["free_field.json"], **outputs["bent_top.json"]}.items():
-        model, measured = (np.array(series["points"])[:, 1] for series in plots["series"])
-        print(f"{name}: peak {np.abs(model).max():.3f} g, measured {np.abs(measured).max():.3f} g")
+    for name, plot in {**outputs["free_field.json"], **outputs["bent_top.json"]}.items():
+        peaks = [np.abs(np.array(series["points"])[:, 1]).max() for series in plot["series"]]
+        measured = f", measured {peaks[1]:.3f} g" if len(peaks) > 1 else ", not measured"
+        print(f"{name}: peak {peaks[0]:.3f} g{measured}")
     print("angle component elevation  measured min / max  Femora min / max (kN m)")
     for row in rows:
         print("{:5d} {:>4} {:8.2f}  {:8.0f} / {:6.0f}  {:8.0f} / {:6.0f}".format(*row))

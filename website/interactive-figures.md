@@ -81,12 +81,15 @@ plot stand side by side at each x value, in draw order, and their group
 fills 70% of the closest spacing between x values. Bar plots include zero
 on the y axis, extend the x axis by half a spacing at both ends and draw
 horizontal grid lines only. An optional `yReference` value draws a dashed
-line over the data, such as 1 for a ratio. To place three plots in a row,
-wrap them in `<div class="plot-row">`; the row stacks on narrow screens.
-Six or nine plots in one row element form a grid of three columns. Above a
-grid, `<div class="plot-row plot-titles">` with three `<span>` elements
-titles the columns; it is hidden when the grid stacks, so name the column in
-each plot's axis label as well. Give the grid's plots `legend="none"` and
+line over the data, such as 1 for a ratio, and an optional `xReference`,
+one value or a list, draws dashed vertical lines, such as a yield moment.
+To place three plots in a row, wrap them in `<div class="plot-row">`; the
+row stacks on narrow screens. Six or nine plots in one row element form a
+grid of three columns; `<div class="plot-row plot-cols-2">` makes a grid of
+two and `plot-cols-4` a grid of four, which shows two columns on medium
+screens. Above a grid, `<div class="plot-row plot-titles">` with one `<span>`
+per column titles the columns; it is hidden when the grid stacks, so name
+the column in each plot's axis label as well. Give the grid's plots `legend="none"` and
 add one plot with `legend="only"` above it: that element draws only the
 legend of the plot it names.
 
@@ -206,7 +209,10 @@ The script reads the newest run of each angle and writes `free_field.json`,
 against the same runs. No test reruns the example, because each angle takes
 about 15 minutes even on a GPU. The histories keep every recorded sample
 from 10 to 40 s. The moment profiles keep the envelope at both ends of the
-left pile's 20 beams below the cap, with the measured envelopes as markers.
+left pile's 20 beams below the cap, with the measured envelopes as markers
+and the section's first yield moment as dashed lines. Both components are
+written at every angle, the measured curve only where the test had sensors,
+and each of the three grids shares one axis range.
 
 ### Elastic and plastic basin
 

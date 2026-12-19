@@ -95,12 +95,18 @@ femora-plot[preview] svg { height: 100%; }
     gap: .5rem;
 }
 .plot-row femora-plot { min-width: 0; }
+.plot-row.plot-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.plot-row.plot-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .plot-row.plot-titles {
     text-align: center;
     font-weight: 500;
 }
+@media (max-width: 1100px) {
+    .plot-row.plot-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .plot-row.plot-cols-4.plot-titles { display: none; }
+}
 @media (max-width: 850px) {
-    .plot-row { grid-template-columns: 1fr; }
+    .plot-row, .plot-row.plot-cols-2, .plot-row.plot-cols-4 { grid-template-columns: 1fr; }
     .plot-row.plot-titles { display: none; }
 }
 

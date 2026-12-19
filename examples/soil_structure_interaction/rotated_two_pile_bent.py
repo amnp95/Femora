@@ -13,7 +13,7 @@
 #
 # Two hollow fiber-section piles (x = +/-3.809 m) support a solid aluminum cap,
 # embedded in a 30 m by 30 m nonlinear soil domain. The upper 1 m of each pile
-# is intentionally uncoupled from the soil, matching the validation model.
+# below the ground is intentionally not coupled to the soil.
 # A staged base acceleration record excites the whole model uniformly in
 # global x. The piles-plus-cap assembly is rotated about global z by
 # 0, 30, 60, or 90 degrees; each angle is an independent case. Set `ANGLE`
@@ -30,7 +30,7 @@ import numpy as np
 import pyvista as pv
 from femora.utils.paths import motions_dir
 
-# The thesis input is in g; the model below uses m, N, kg, and s.
+# The motion record is in g; the model below uses m, N, kg, and s.
 ANGLE = 0  # Bent orientation in degrees: 0, 30, 60 or 90.
 FINAL_TIME = 50.0  # Duration of the recorded motion to simulate in seconds.
 GRAVITY = 9.81
@@ -53,7 +53,7 @@ model = fm.Model(model_name="rotated_two_pile_bent")
 # --8<-- [start:soil]
 # All three mesh layers use the same nonlinear soil; the split at -1 m
 # controls interface coupling, not material assignment.
-soil_density = 1660.0  # 1.66 tonne/m3 in the source model
+soil_density = 1660.0  # kg/m3
 nonlinear_material = model.material.nd.pressure_depend_multi_yield(
     user_name="nonlinear_soil",
     nd=3,
@@ -101,7 +101,7 @@ model.meshpart.volume.uniform_rectangular_grid(
 # --8<-- [end:soil]
 
 # %% [markdown]
-# ## Build the two piles
+# ## Build the piles in the soil
 
 # %%
 # --8<-- [start:piles]
@@ -134,7 +134,7 @@ pile_section.add_circular_patch(
     end_ang=360.0,
 )
 
-# Keep the thesis transformation vector fixed in global coordinates.
+# The transformation vector stays fixed in global coordinates at every angle.
 transformation = model.transformation.transformation3d(
     transf_type="PDelta",
     vecxz_x=-1.0,
@@ -142,70 +142,49 @@ transformation = model.transformation.transformation3d(
     vecxz_z=0.0,
 )
 # Each beam lumps its mass, rotary inertia included, from its mass per
-# length: aluminum below the ground, 0.909 tonne/m above it.
+# length: below the ground, that of the aluminum.
 embedded_pile = model.element.beam.disp(
     ndof=6, section=pile_section, transformation=transformation,
     numIntgrPts=5, massDens=aluminum_density * pile_area,
-)
-upper_pile = model.element.beam.disp(
-    ndof=6, section=pile_section, transformation=transformation,
-    numIntgrPts=5, massDens=909.0,
 )
 structure_damping = model.damping.uniform(
     dampingRatio=0.06, freql=0.5, freq2=15.0,
 )
 structure_region = model.region.element(damping=structure_damping)
 # Below -1 m each beam spans one soil element layer, so the pile nodes lie on
-# the layer faces. The beam from -1 m to the ground is not coupled to the soil.
-left_soil = model.meshpart.line.single_line(
-    user_name="pile_left_soil", element=embedded_pile, region=structure_region,
-    x0=-3.809, y0=0.0, z0=-14.3, x1=-3.809, y1=0.0, z1=-1.0,
-    number_of_lines=13,
-)
-left_top = model.meshpart.line.single_line(
-    user_name="pile_left_top", element=embedded_pile, region=structure_region,
-    x0=-3.809, y0=0.0, z0=-1.0, x1=-3.809, y1=0.0, z1=0.0,
-    number_of_lines=1,
-)
-left_free = model.meshpart.line.single_line(
-    user_name="pile_left_free", element=upper_pile, region=structure_region,
-    x0=-3.809, y0=0.0, z0=0.0, x1=-3.809, y1=0.0, z1=cap_base_z,
-    number_of_lines=6,
-)
-left_cap = model.meshpart.line.single_line(
-    user_name="pile_left_cap", element=upper_pile, region=structure_region,
-    x0=-3.809, y0=0.0, z0=cap_base_z, x1=-3.809, y1=0.0, z1=5.6,
-    number_of_lines=2,
-)
-
-# The right pile has the same four segments on the other side of the cap.
-right_soil = model.meshpart.line.single_line(
-    user_name="pile_right_soil", element=embedded_pile, region=structure_region,
-    x0=3.809, y0=0.0, z0=-14.3, x1=3.809, y1=0.0, z1=-1.0,
-    number_of_lines=13,
-)
-right_top = model.meshpart.line.single_line(
-    user_name="pile_right_top", element=embedded_pile, region=structure_region,
-    x0=3.809, y0=0.0, z0=-1.0, x1=3.809, y1=0.0, z1=0.0,
-    number_of_lines=1,
-)
-right_free = model.meshpart.line.single_line(
-    user_name="pile_right_free", element=upper_pile, region=structure_region,
-    x0=3.809, y0=0.0, z0=0.0, x1=3.809, y1=0.0, z1=cap_base_z,
-    number_of_lines=6,
-)
-right_cap = model.meshpart.line.single_line(
-    user_name="pile_right_cap", element=upper_pile, region=structure_region,
-    x0=3.809, y0=0.0, z0=cap_base_z, x1=3.809, y1=0.0, z1=5.6,
-    number_of_lines=2,
-)
+# the layer faces. The beam from -1 m to the ground is not coupled to the soil:
+# only the two deeper soil grids transfer force to the piles. The interfaces
+# sample the soil on a 1.181 m diameter, larger than the pile's 0.99 m.
+interface_radius = 1.181 / 2.0
+pile_parts = []
+for side, pile_x in (("left", -3.809), ("right", 3.809)):
+    in_soil = model.meshpart.line.single_line(
+        user_name=f"pile_{side}_soil", element=embedded_pile, region=structure_region,
+        x0=pile_x, y0=0.0, z0=-14.3, x1=pile_x, y1=0.0, z1=-1.0,
+        number_of_lines=13,
+    )
+    top_metre = model.meshpart.line.single_line(
+        user_name=f"pile_{side}_top", element=embedded_pile, region=structure_region,
+        x0=pile_x, y0=0.0, z0=-1.0, x1=pile_x, y1=0.0, z1=0.0,
+        number_of_lines=1,
+    )
+    model.interface.beam_solid_interface(
+        name=f"pile_soil_interface_{side}", beam_part=in_soil,
+        solid_parts=["soil_grid_1", "soil_grid_2"], radius=interface_radius,
+    )
+    pile_parts += [in_soil, top_metre]
 # --8<-- [end:piles]
 
 # %% [markdown]
-# ## Build the cap and rotate the bent
+# ## Build the cap and the upper piles, and rotate the bent
 
 # %%
 # --8<-- [start:cap]
+# Above the ground each pile beam lumps 0.909 tonne/m, rotary inertia included.
+upper_pile = model.element.beam.disp(
+    ndof=6, section=pile_section, transformation=transformation,
+    numIntgrPts=5, massDens=909.0,
+)
 # The solid cap carries its own distributed mass.
 cap_material = model.material.nd.elastic_isotropic(
     user_name="cap_mat", E=aluminum_e, nu=aluminum_nu, rho=aluminum_density,
@@ -222,39 +201,34 @@ cap_part = model.meshpart.volume.uniform_rectangular_grid(
     z_min=cap_base_z, z_max=cap_top_z,
     nx=11, ny=6, nz=3,
 )
-structure = [
-    left_soil, left_top, left_free, left_cap,
-    right_soil, right_top, right_free, right_cap, cap_part,
-]
+# Each pile continues from the ground into the cap, where its beams are tied
+# to the cap's bricks.
+for side, pile_x in (("left", -3.809), ("right", 3.809)):
+    above_ground = model.meshpart.line.single_line(
+        user_name=f"pile_{side}_free", element=upper_pile, region=structure_region,
+        x0=pile_x, y0=0.0, z0=0.0, x1=pile_x, y1=0.0, z1=cap_base_z,
+        number_of_lines=6,
+    )
+    in_cap = model.meshpart.line.single_line(
+        user_name=f"pile_{side}_cap", element=upper_pile, region=structure_region,
+        x0=pile_x, y0=0.0, z0=cap_base_z, x1=pile_x, y1=0.0, z1=5.6,
+        number_of_lines=2,
+    )
+    model.interface.beam_solid_interface(
+        name=f"pile_cap_interface_{side}", beam_part=in_cap,
+        solid_parts=["cap"], radius=interface_radius,
+    )
+    pile_parts += [above_ground, in_cap]
+structure = pile_parts + [cap_part]
 for part in structure:
     part.transform.rotate_z(angle=ANGLE)
 # --8<-- [end:cap]
 
 # %% [markdown]
-# ## Couple the piles and assemble the model
+# ## Assemble the model
 
 # %%
-# --8<-- [start:interfaces]
-# The thesis interface diameter is 1.181 m, larger than the physical pile diameter.
-interface_radius = 1.181 / 2.0
-# Only the two deeper soil grids transfer force to the piles; the top 1 m does not.
-model.interface.beam_solid_interface(
-    name="pile_soil_interface_left", beam_part=left_soil,
-    solid_parts=["soil_grid_1", "soil_grid_2"], radius=interface_radius,
-)
-model.interface.beam_solid_interface(
-    name="pile_soil_interface_right", beam_part=right_soil,
-    solid_parts=["soil_grid_1", "soil_grid_2"], radius=interface_radius,
-)
-model.interface.beam_solid_interface(
-    name="pile_cap_interface_left", beam_part=left_cap,
-    solid_parts=["cap"], radius=interface_radius,
-)
-model.interface.beam_solid_interface(
-    name="pile_cap_interface_right", beam_part=right_cap,
-    solid_parts=["cap"], radius=interface_radius,
-)
-
+# --8<-- [start:assembly]
 model.assembler.create_section(
     meshparts=[
         "pile_left_soil", "pile_left_top", "pile_left_free", "pile_left_cap",
@@ -265,27 +239,18 @@ model.assembler.create_section(meshparts=["soil_grid_1", "soil_grid_2", "soil_gr
 model.assembler.assemble()
 model.constraint.mp.laminar_boundary(dofs=[1, 2, 3], bounds=(-27.9, 0.0), direction=3)
 model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=1.0e-3)
-# --8<-- [end:interfaces]
+# --8<-- [end:assembly]
 
 # %% [markdown]
-# ## Define the base motion
+# ## Define the base motion and the recorders
 
 # %%
 # --8<-- [start:excitation]
-samples = np.loadtxt(MOTION_FILE)
-if samples.shape != (4096,) or not np.isfinite(samples).all():
-    raise ValueError(f"Expected 4096 finite acceleration samples in {MOTION_FILE}")
 motion = model.time_series.path(
     dt=MOTION_DT, filePath=str(MOTION_FILE.resolve()), factor=GRAVITY,
 )
 excitation = model.pattern.uniform_excitation(dof=1, time_series=motion)
-# --8<-- [end:excitation]
 
-# %% [markdown]
-# ## Record the motion and the member forces
-
-# %%
-# --8<-- [start:recorders]
 response = model.recorder.vtkhdf(
     name="response", file_base_name="response.vtkhdf",
     resp_types=["disp", "vel", "accel"], delta_t=0.02,
@@ -295,7 +260,7 @@ forces = model.recorder.vtkhdf(
     name="forces", file_base_name="forces.vtkhdf", region=structure_region,
     resp_types=["force3D"], delta_t=0.01,
 )
-# --8<-- [end:recorders]
+# --8<-- [end:excitation]
 
 # %% [markdown]
 # ## Settle the soil, install the bent and shake it
@@ -338,6 +303,7 @@ if __name__ == "__main__":
         cap_x = recorded.point_history("acceleration", cap_point, component="x")
         cap_y = recorded.point_history("acceleration", cap_point, component="y")
 
+    samples = np.loadtxt(MOTION_FILE)
     record_time = np.arange(len(samples)) * MOTION_DT
     base = np.interp(time, record_time, samples * GRAVITY, right=0.0)
     soil_g = (soil_x + base) / GRAVITY
@@ -350,8 +316,8 @@ if __name__ == "__main__":
         measured_time = experiment["time"][()] - 11.45
         measured_soil_g = experiment["free_field/acceleration/ax_soilTop_global/values"][0]
         if ANGLE == 90:
-            # This transverse channel's axis convention is not confirmed.
-            measured_bent_g = experiment["bent_top/theta_90/acceleration/ay_global/values"][0]
+            # The stored channel has the opposite sign of the 30 and 60 degree ones.
+            measured_bent_g = -experiment["bent_top/theta_90/acceleration/ay_global/values"][0]
         else:
             measured_bent_g = experiment[f"bent_top/theta_{ANGLE}/acceleration/ax_local/values"][0]
 
