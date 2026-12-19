@@ -76,6 +76,36 @@ Put markers last so they remain visible where curves coincide.
 }
 ```
 
+A `bar` series draws one bar from zero to each point. Bar series in one
+plot stand side by side at each x value, in draw order, and their group
+fills 70% of the closest spacing between x values. Bar plots include zero
+on the y axis, extend the x axis by half a spacing at both ends and draw
+horizontal grid lines only. An optional `yReference` value draws a dashed
+line over the data, such as 1 for a ratio. To place three plots in a row,
+wrap them in `<div class="plot-row">`; the row stacks on narrow screens.
+Six or nine plots in one row element form a grid of three columns. Above a
+grid, `<div class="plot-row plot-titles">` with three `<span>` elements
+titles the columns; it is hidden when the grid stacks, so name the column in
+each plot's axis label as well. Give the grid's plots `legend="none"` and
+add one plot with `legend="only"` above it: that element draws only the
+legend of the plot it names.
+
+```json
+{
+  "center_x": {
+    "x": "Site",
+    "y": "X peak ratio",
+    "xTicks": [1, 2, 3],
+    "yTicks": [0, 1, 2, 3, 4, 5],
+    "yReference": 1,
+    "series": [
+      {"label": "Elastic basin", "kind": "bar", "points": [[1, 2.1], [2, 2.61], [3, 4.35]]},
+      {"label": "Plastic basin", "kind": "bar", "points": [[1, 0.46], [2, 0.62], [3, 1.36]]}
+    ]
+  }
+}
+```
+
 ### Refresh the cantilever results
 
 From the Femora checkout, run `python scripts/cantilever_plots.py` with
@@ -177,3 +207,14 @@ against the same runs. No test reruns the example, because each angle takes
 about 15 minutes even on a GPU. The histories keep every recorded sample
 from 10 to 40 s. The moment profiles keep the envelope at both ends of the
 left pile's 20 beams below the cap, with the measured envelopes as markers.
+
+### Elastic and plastic basin
+
+Run the example, then `python scripts/basin_plots.py example_outputs/basin/responses`.
+The script reads the probe histories that `generate_results` writes and saves
+`center.json` and `peaks.json`. Add `--check` to verify the saved data against
+the same histories. Each center plot holds the three cases; the page shows one
+basin with the no-basin background through the `series` attribute, so the
+elastic and plastic tabs share each plot's range. The histories keep every
+recorded sample of the first 20 s, which hold every peak. The bar plots hold the peak ratios at the center and near-edge
+probes, with one range for all of them.

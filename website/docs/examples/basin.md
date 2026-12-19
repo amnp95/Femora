@@ -153,19 +153,36 @@ only the plastic basin has nonlinear material behavior.
 
 ## Results
 
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js"></script>
+
 The following comparisons come from Femora and cover 0-27.4 s at all three
 sites, with physical viscous damping enabled. Each history contains 1,369
-recorded samples at 0.02 s intervals. Within each site, the three models share
-the same incoming DRM wave field and differ in the material assigned to the
-basin cells.
+recorded samples at 0.02 s intervals. The plots show the first 20 s, which
+hold every peak; the peak ratios use the whole record. Within each site, the
+three models share the same incoming DRM wave field and differ in the material
+assigned to the basin cells.
 
 === "Elastic Basin"
 
-    ![Center surface XYZ acceleration: no basin versus elastic basin at three sites](../assets/examples/basin/center_elastic_comparison.png)
+    <femora-plot src="../../assets/examples/basin/center.json" name="site1_x" series="Elastic basin, No basin" legend="only" size="full">Solid: elastic basin. Dashed: no basin.</femora-plot>
 
-    Columns represent Sites 1-3; rows represent X, Y, and Z acceleration at
-    the center surface point `(0, 0, 0)`. The black curve is the layered
-    no-basin background and the blue curve is the soft elastic basin.
+    <div class="plot-row plot-titles"><span>Site 1</span><span>Site 2</span><span>Site 3</span></div>
+    <div class="plot-row">
+      <femora-plot src="../../assets/examples/basin/center.json" name="site1_x" series="Elastic basin, No basin" legend="none" size="full" height="200" decimals="2">X acceleration at the center surface point, Site 1: elastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site2_x" series="Elastic basin, No basin" legend="none" size="full" height="200" decimals="2">X acceleration at the center surface point, Site 2: elastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site3_x" series="Elastic basin, No basin" legend="none" size="full" height="200" decimals="2">X acceleration at the center surface point, Site 3: elastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site1_y" series="Elastic basin, No basin" legend="none" size="full" height="200" decimals="2">Y acceleration at the center surface point, Site 1: elastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site2_y" series="Elastic basin, No basin" legend="none" size="full" height="200" decimals="2">Y acceleration at the center surface point, Site 2: elastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site3_y" series="Elastic basin, No basin" legend="none" size="full" height="200" decimals="2">Y acceleration at the center surface point, Site 3: elastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site1_z" series="Elastic basin, No basin" legend="none" size="full" height="200" decimals="2">Z acceleration at the center surface point, Site 1: elastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site2_z" series="Elastic basin, No basin" legend="none" size="full" height="200" decimals="2">Z acceleration at the center surface point, Site 2: elastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site3_z" series="Elastic basin, No basin" legend="none" size="full" height="200" decimals="2">Z acceleration at the center surface point, Site 3: elastic basin and no basin.</femora-plot>
+    </div>
+
+    Columns are Sites 1-3; rows are the X, Y and Z acceleration at the center
+    surface point `(0, 0, 0)`. The solid curve is the soft elastic basin and
+    the dashed curve the layered no-basin background.
 
     The elastic basin increases center peak accelerations in every component.
     Peak ratios range from approximately **2.10 to 4.35**, depending on site
@@ -182,12 +199,25 @@ basin cells.
 
 === "Plastic Basin"
 
-    ![Center surface XYZ acceleration: no basin versus plastic basin at three sites](../assets/examples/basin/center_plastic_comparison.png)
+    <femora-plot src="../../assets/examples/basin/center.json" name="site1_x" series="Plastic basin, No basin" legend="only" size="full">Solid: plastic basin. Dashed: no basin.</femora-plot>
 
-    The black curve is again the no-basin background; the orange curve is the
-    plastic basin. Each panel uses the **same time and acceleration limits**
-    as its counterpart in the elastic tab, so changing tabs does not change
-    the visual scale.
+    <div class="plot-row plot-titles"><span>Site 1</span><span>Site 2</span><span>Site 3</span></div>
+    <div class="plot-row">
+      <femora-plot src="../../assets/examples/basin/center.json" name="site1_x" series="Plastic basin, No basin" legend="none" size="full" height="200" decimals="2">X acceleration at the center surface point, Site 1: plastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site2_x" series="Plastic basin, No basin" legend="none" size="full" height="200" decimals="2">X acceleration at the center surface point, Site 2: plastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site3_x" series="Plastic basin, No basin" legend="none" size="full" height="200" decimals="2">X acceleration at the center surface point, Site 3: plastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site1_y" series="Plastic basin, No basin" legend="none" size="full" height="200" decimals="2">Y acceleration at the center surface point, Site 1: plastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site2_y" series="Plastic basin, No basin" legend="none" size="full" height="200" decimals="2">Y acceleration at the center surface point, Site 2: plastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site3_y" series="Plastic basin, No basin" legend="none" size="full" height="200" decimals="2">Y acceleration at the center surface point, Site 3: plastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site1_z" series="Plastic basin, No basin" legend="none" size="full" height="200" decimals="2">Z acceleration at the center surface point, Site 1: plastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site2_z" series="Plastic basin, No basin" legend="none" size="full" height="200" decimals="2">Z acceleration at the center surface point, Site 2: plastic basin and no basin.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/center.json" name="site3_z" series="Plastic basin, No basin" legend="none" size="full" height="200" decimals="2">Z acceleration at the center surface point, Site 3: plastic basin and no basin.</femora-plot>
+    </div>
+
+    The solid curve is the plastic basin; the dashed curve is again the
+    no-basin background. Each plot uses the **same time and acceleration
+    ranges** as its counterpart in the elastic tab, so changing tabs does not
+    change the visual scale.
 
     Plastic-case center peaks are lower than the elastic-case peaks in every
     component at all sites. How much the basin amplifies depends on the
@@ -209,12 +239,26 @@ basin cells.
 
 === "Peak Amplification"
 
-    ![Component PGA ratios at center, edge, and outside surface probes for three sites](../assets/examples/basin/pga_amplification.png)
+    **Center `(0, 0, 0)`**
 
-    Rows show the center `(0, 0, 0)`, near-edge `(48, 0, 0)`, and outside
-    `(60, 0, 0)` surface probes. Columns show the X, Y, and Z components.
-    Blue bars represent the elastic basin and orange bars the plastic basin.
-    Each bar is computed at the same site, component, and probe as:
+    <div class="plot-row">
+      <femora-plot src="../../assets/examples/basin/peaks.json" name="center_x" size="full" height="240" decimals="2">X peak ratios at the center probe for the three sites.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/peaks.json" name="center_y" size="full" height="240" decimals="2">Y peak ratios at the center probe for the three sites.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/peaks.json" name="center_z" size="full" height="240" decimals="2">Z peak ratios at the center probe for the three sites.</femora-plot>
+    </div>
+
+    **Near edge `(48, 0, 0)`**
+
+    <div class="plot-row">
+      <femora-plot src="../../assets/examples/basin/peaks.json" name="edge_x" size="full" height="240" decimals="2">X peak ratios at the edge probe for the three sites.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/peaks.json" name="edge_y" size="full" height="240" decimals="2">Y peak ratios at the edge probe for the three sites.</femora-plot>
+      <femora-plot src="../../assets/examples/basin/peaks.json" name="edge_z" size="full" height="240" decimals="2">Z peak ratios at the edge probe for the three sites.</femora-plot>
+    </div>
+
+    Rows show the center and near-edge surface probes; columns show the X,
+    Y and Z components. Blue bars represent the elastic basin and orange
+    bars the plastic basin. Each bar is computed at the same site,
+    component, and probe as:
 
     $$
     R_{\mathrm{PGA}} =
@@ -231,9 +275,8 @@ basin cells.
     | 3 | 4.35 / 3.51 / 3.11 | 1.36 / 1.74 / 1.74 |
 
     The strongest peak changes occur at the center. Near-edge ratios range
-    approximately **0.93-1.13**, and outside ratios **0.91-1.14**. This shows
-    spatial variation in the basin effect: center peaks change substantially
-    more than those at the near-edge and outside probes.
+    approximately **0.93-1.13**. This shows spatial variation in the basin
+    effect: center peaks change substantially more than those near the edge.
 
     The 4 m bricks carry waves up to about 4.7 Hz in the basin (Vs = 150 m/s,
     eight nodes per wavelength). Peak accelerations also contain higher
@@ -281,27 +324,12 @@ basin cells.
     --8<-- "examples/domain_reduction_method/basin.py:run-all"
     ```
 
-=== "3. View the results"
+    The probe histories, a summary of the peaks and images of the comparisons
+    are written to `example_outputs/basin/responses`. The probes are at the
+    center `(0, 0, 0)`, near the edge `(48, 0, 0)` and outside the basin
+    `(60, 0, 0)`, in meters.
 
-    The reduced outputs are written to `example_outputs/basin/responses`:
-
-    | Output | Contents |
-    |---|---|
-    | `center_elastic_comparison.png` | No-basin and elastic-basin center XYZ histories |
-    | `center_plastic_comparison.png` | No-basin and plastic-basin center XYZ histories |
-    | `pga_amplification.png` | Peak ratios for all sites, directions, and probes |
-    | `surface_acceleration.png` | X-acceleration overview at the three probes |
-    | `center_acceleration_all_cases.csv` | Center XYZ acceleration for all nine cases |
-    | 27 individual probe CSVs | XYZ acceleration and displacement histories |
-    | `summary.json` | Recorded duration, probe coordinates, and peak responses |
-
-    The combined acceleration CSV has columns
-    `case,time_s,ax_m_per_s2,ay_m_per_s2,az_m_per_s2` and retains each case's
-    recorded timestamps. Individual probe CSVs also include displacement.
-    Surface probes are at the center `(0, 0, 0)`, near the edge `(48, 0, 0)`,
-    and outside the basin `(60, 0, 0)`, in meters.
-
-=== "4. Customize"
+=== "3. Customize"
 
     Change the basin wave speeds or material parameters to explore stiffness
     and strength effects. Set `NO_PHYSICAL_DAMPING = True` to examine the

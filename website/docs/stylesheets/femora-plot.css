@@ -62,6 +62,11 @@ femora-plot .plot-legend .scatter::before {
     border-radius: 50%;
 }
 
+femora-plot .plot-legend .bar::before {
+    width: .8em;
+    height: .8em;
+}
+
 femora-plot output {
     display: block;
     font-size: 13px;
@@ -83,6 +88,21 @@ femora-plot[preview] svg { height: 100%; }
 }
 .profile-pair femora-plot { min-width: 0; }
 .profile-pair femora-plot[height] polyline { stroke-width: 2; }
+
+.plot-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .5rem;
+}
+.plot-row femora-plot { min-width: 0; }
+.plot-row.plot-titles {
+    text-align: center;
+    font-weight: 500;
+}
+@media (max-width: 850px) {
+    .plot-row { grid-template-columns: 1fr; }
+    .plot-row.plot-titles { display: none; }
+}
 
 .profile-pair.pile-profiles {
     grid-template-columns: repeat(3, minmax(0, 1fr));

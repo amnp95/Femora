@@ -21,14 +21,15 @@ function svg(parent, tag, attributes, text = "") {
   return element;
 }
 
-function scale(values, start, end, ticks) {
+function scale(values, start, end, ticks, pad = 0) {
   const min = Math.min(...values), max = Math.max(...values);
   if (ticks && (ticks.length < 2 || ticks[0] > min || ticks[ticks.length - 1] < max ||
       ticks.some((v, i) => !Number.isFinite(v) || (i && v <= ticks[i - 1])))) {
     throw Error("Ticks must increase and cover the data range");
   }
-  const low = ticks ? ticks[0] : min > 0 && min < (max - min) * .05 ? 0 : min;
-  const high = ticks ? ticks[ticks.length - 1] : max;
+  // Bars extend the axis by `pad` beyond the outermost ticks.
+  const low = (ticks ? ticks[0] : min > 0 && min < (max - min) * .05 ? 0 : min) - pad;
+  const high = (ticks ? ticks[ticks.length - 1] : max) + pad;
   const span = high - low || 1;
   const project = value => start + (value - low) / span * (end - start);
   // Keep explicit ticks and include a nearby zero. Choose short, evenly
@@ -65,23 +66,35 @@ function draw(host, plot, width = 500, height = 306) {
   const preview = host.hasAttribute("preview");
   const fixedHeight = host.hasAttribute("height");
   const top = 20, bottom = height - (fixedHeight ? 48 : 62);
-  const y = scale(points.map(p => p[1]), bottom, top, plot.yTicks);
+  // Bars stand on zero and sit side by side at each x value. Their group
+  // fills 70% of the closest spacing, half of which pads each axis end.
+  const bars = plot.series.filter(series => series.kind === "bar");
+  const positions = [...new Set(bars.flatMap(series => series.points.map(p => p[0])))]
+    .sort((a, b) => a - b);
+  const spacing = positions.length > 1
+    ? Math.min(...positions.slice(1).map((v, i) => v - positions[i])) : 1;
+  const barWidth = bars.length ? .7 * spacing / bars.length : 0;
+  const y = scale(points.map(p => p[1]).concat(bars.length ? [0] : []), bottom, top, plot.yTicks);
   const tickWidth = ticks => Math.max(...ticks.map(v => format(v).length)) * (fixedHeight ? 9 : 10);
   const left = Math.max(58, 37 + tickWidth(y.ticks));
-  const horizontal = scale(points.map(p => p[0]), 0, 1, plot.xTicks);
+  const horizontal = scale(points.map(p => p[0]), 0, 1, plot.xTicks, bars.length ? spacing / 2 : 0);
   const right = width - Math.max(18, tickWidth(horizontal.ticks) / 2 + 4);
   const x = {ticks: horizontal.ticks, project: v => left + horizontal.project(v) * (right - left)};
   const fragment = document.createDocumentFragment();
   const legend = document.createElement("div");
   legend.className = "plot-legend";
-  if (!preview && (!fixedHeight || plot.series.length > 1)) fragment.append(legend);
+  // legend="none" leaves the legend to a shared one; legend="only" draws that one.
+  const legendMode = host.getAttribute("legend");
+  if (!preview && legendMode !== "none" &&
+      (legendMode === "only" || !fixedHeight || plot.series.length > 1)) fragment.append(legend);
   const chart = svg(fragment, "svg", {
     viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": plot.y + " versus " + plot.x
   });
   const grid = svg(chart, "g", {stroke: "currentColor"});
   for (const v of x.ticks) {
     const px = x.project(v);
-    svg(grid, "path", {"stroke-opacity": v === 0 ? .45 : .16, d: `M${px} ${top}V${bottom}`});
+    // Bar charts keep horizontal grid lines only.
+    if (!bars.length) svg(grid, "path", {"stroke-opacity": v === 0 ? .45 : .16, d: `M${px} ${top}V${bottom}`});
     svg(chart, "text", {x: px, y: bottom + 22}, format(v));
   }
   for (const v of y.ticks) {
@@ -95,6 +108,7 @@ function draw(host, plot, width = 500, height = 306) {
     "font-size": titleSize}, plot.y);
 
   const samples = [];
+  let barIndex = 0;
   plot.series.forEach(({label, kind, points, breaks = []}, i) => {
     const color = `var(--plot-${i % 4})`;
     const key = document.createElement("span");
@@ -102,8 +116,9 @@ function draw(host, plot, width = 500, height = 306) {
     key.className = kind === "line" && i === 1 ? "dashed" : kind;
     key.textContent = label;
     legend.append(key);
+    const offset = kind === "bar" ? (barIndex++ - (bars.length - 1) / 2) * barWidth : 0;
     const coords = points.map(([a, b]) => {
-      const px = x.project(a), py = y.project(b);
+      const px = x.project(a + offset), py = y.project(b);
       samples.push({label, px, py, a, b});
       return [px, py];
     });
@@ -121,8 +136,21 @@ function draw(host, plot, width = 500, height = 306) {
       for (const [cx, cy] of coords) {
         svg(chart, "circle", {cx, cy, r: 5, fill: color, stroke: "var(--md-default-bg-color)"});
       }
+    } else if (kind === "bar") {
+      // A background-colored outline leaves a gap between adjacent bars.
+      const base = y.project(0), half = (x.project(barWidth) - x.project(0)) / 2;
+      for (const [px, py] of coords) {
+        svg(chart, "rect", {x: px - half, y: Math.min(py, base), width: 2 * half,
+          height: Math.abs(base - py), fill: color, stroke: "var(--md-default-bg-color)", "stroke-width": 2});
+      }
     } else throw Error("Unknown series type");
   });
+  // A dashed reference value, such as a ratio of 1, is drawn over the data.
+  if (Number.isFinite(plot.yReference)) {
+    svg(chart, "path", {stroke: "currentColor", "stroke-opacity": .7, "stroke-dasharray": "6 4",
+      d: `M${left} ${y.project(plot.yReference)}H${right}`});
+  }
+  if (legendMode === "only") return host.replaceChildren(legend);
   if (!preview) inspect(chart, fragment, samples, plot, format);
   host.replaceChildren(fragment);
 }
