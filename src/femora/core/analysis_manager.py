@@ -198,6 +198,7 @@ class AnalysisManager:
         solution: Optional[str] = None,
         opensees: Optional[Sequence[object]] = None,
         solver_max_iterations: Optional[int] = None,
+        tolerance: Optional[float] = None,
     ) -> Union[Analysis, StaticStage]:
         """Create a static Analysis, or a static purpose stage.
 
@@ -227,6 +228,9 @@ class AnalysisManager:
                 replaces the default OpenSees procedure.
             solver_max_iterations: Maximum Krylov iterations per linear solve
                 in a detailed FemoraX analysis. Omit to use the solver default.
+            tolerance: Purpose stage only: FemoraX's largest unbalanced force
+                over the largest force applied so far at which a step has
+                converged, in (0, 1). Omit to use FemoraX's default.
 
         Returns:
             The registered Analysis instance, or an unregistered StaticStage
@@ -260,12 +264,16 @@ class AnalysisManager:
                 raise ValueError("solver_max_iterations requires a detailed static analysis")
             if steps is None:
                 raise ValueError("A static purpose stage needs steps (or give every analysis component)")
-            return StaticStage(self._mesh_maker, steps=steps, solution=solution, opensees=opensees)
+            return StaticStage(
+                self._mesh_maker, steps=steps, solution=solution, tolerance=tolerance, opensees=opensees
+            )
         missing = [key for key, value in components.items() if value is None]
         if missing:
             raise ValueError(f"A static analysis needs every component; missing: {', '.join(missing)}")
-        if steps is not None or solution is not None or opensees is not None:
-            raise ValueError("steps, solution and opensees apply to the static purpose stage, without components")
+        if steps is not None or solution is not None or tolerance is not None or opensees is not None:
+            raise ValueError(
+                "steps, solution, tolerance and opensees apply to the static purpose stage, without components"
+            )
         return self.add(
             Analysis(
                 name=name,

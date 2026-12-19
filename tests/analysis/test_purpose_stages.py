@@ -80,6 +80,20 @@ def test_static_refuses_partial_or_mixed_arguments():
         model.analysis.static(steps=0)
     with pytest.raises(ValueError, match="solution must be"):
         model.analysis.static(steps=2, solution="direct")
+    with pytest.raises(ValueError, match="tolerance must be"):
+        model.analysis.static(steps=2, tolerance=0.0)
+    with pytest.raises(ValueError, match="apply to the static purpose stage"):
+        model.analysis.static(
+            "push",
+            model.analysis.constraint.transformation(),
+            model.analysis.numberer.rcm(),
+            model.analysis.system.bandgeneral(),
+            model.analysis.algorithm.newton(),
+            model.analysis.test.normdispincr(tol=1e-8, max_iter=30),
+            model.analysis.integrator.loadcontrol(incr=0.1),
+            10,
+            tolerance=1e-6,
+        )
 
 
 def test_stage_arguments_are_checked():
@@ -103,6 +117,7 @@ def test_export_writes_the_schema_steps(tmp_path):
     model.process.add_step(model.analysis.gravity(), "At rest")
     model.process.add_step(model.analysis.gravity(plastic=False, tolerance=1e-6), "Elastic only")
     model.process.add_step(model.analysis.static(steps=3, solution="relaxation"), "Surcharge")
+    model.process.add_step(model.analysis.static(steps=2, solution="relaxation", tolerance=2e-5), "Push")
     model.process.add_step(model.actions.set_time(0.0), "Clock")
     model.process.add_step(model.analysis.dynamic(final_time=0.5, dt=0.01, safety=0.8), "Explicit")
     model.process.add_step(model.analysis.dynamic(final_time=1.0, scheme="implicit", dt=0.01), "Implicit")
@@ -112,12 +127,13 @@ def test_export_writes_the_schema_steps(tmp_path):
     assert steps[0]["kind"] == "gravity" and steps[0]["plastic"] == 1 and "tolerance" not in steps[0]
     assert steps[1]["plastic"] == 0 and steps[1]["tolerance"] == pytest.approx(1e-6)
     assert steps[2]["kind"] == "static" and steps[2]["steps"] == 3 and steps[2]["solution"] == "relaxation"
-    assert steps[4]["kind"] == "dynamic" and steps[4]["scheme"] == "explicit"
-    assert "dt" not in steps[4] and steps[4]["safety"] == pytest.approx(0.8)
-    assert steps[5]["scheme"] == "implicit" and steps[5]["dt"] == pytest.approx(0.01)
-    assert "safety" not in steps[5]
+    assert "tolerance" not in steps[2] and steps[3]["tolerance"] == pytest.approx(2e-5)
+    assert steps[5]["kind"] == "dynamic" and steps[5]["scheme"] == "explicit"
+    assert "dt" not in steps[5] and steps[5]["safety"] == pytest.approx(0.8)
+    assert steps[6]["scheme"] == "implicit" and steps[6]["dt"] == pytest.approx(0.01)
+    assert "safety" not in steps[6]
     with h5py.File(path, "r") as f:
-        assert tuple(f.attrs["schema_version"]) >= (1, 17)
+        assert tuple(f.attrs["schema_version"]) >= (1, 19)
 
 
 def test_default_opensees_procedures(tmp_path):

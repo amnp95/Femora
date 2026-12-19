@@ -203,7 +203,9 @@ class StaticStage(_PurposeStage):
 
     FemoraX solves each step by Newton with its matrix-free Krylov solve, or by
     dynamic relaxation with ``solution="relaxation"`` (the model file's
-    ``static`` step). The default OpenSees procedure: a static analysis
+    ``static`` step; ``tolerance`` is the largest unbalanced force over the
+    largest force applied so far at which a step has converged). The default
+    OpenSees procedure: a static analysis
     (Transformation; UmfPack and RCM, or Mumps and ParallelRCM for a partitioned
     model; Newton; EnergyIncr 1e-8, 30 iterations; LoadControl 1 / steps for
     ``steps`` steps, with Femora's retries), then ``loadConst``.
@@ -230,6 +232,7 @@ class StaticStage(_PurposeStage):
         mesh_maker: "Model",
         steps: int,
         solution: Optional[str] = None,
+        tolerance: Optional[float] = None,
         opensees: Optional[Sequence[object]] = None,
     ) -> None:
         """Create a static stage.
@@ -239,19 +242,27 @@ class StaticStage(_PurposeStage):
             steps: Number of equal load steps, at least 1.
             solution: FemoraX's solution of each step, ``"newton"`` (its
                 default when None) or ``"relaxation"``.
+            tolerance: FemoraX's largest unbalanced force over the largest
+                force applied so far at which a step has converged, in (0, 1);
+                FemoraX's default (1e-8 with Newton, 1e-5 with relaxation) when
+                None.
             opensees: Process components whose Tcl replaces the default
                 OpenSees procedure.
 
         Raises:
-            ValueError: If ``steps`` is below 1 or ``solution`` is unknown.
+            ValueError: If ``steps`` is below 1, ``solution`` is unknown, or
+                ``tolerance`` is not in (0, 1).
         """
         super().__init__(mesh_maker, opensees)
         if isinstance(steps, bool) or int(steps) != steps or int(steps) < 1:
             raise ValueError("steps must be an integer of at least 1")
         if solution is not None and solution not in ("newton", "relaxation"):
             raise ValueError("solution must be 'newton' or 'relaxation'")
+        if tolerance is not None and not 0.0 < float(tolerance) < 1.0:
+            raise ValueError("tolerance must be in (0, 1)")
         self.steps = int(steps)
         self.solution = solution
+        self.tolerance = None if tolerance is None else float(tolerance)
 
     def _default_tcl(self) -> str:
         """Return the default OpenSees procedure of the static stage."""
@@ -281,7 +292,7 @@ class StaticStage(_PurposeStage):
         Args:
             out: Group ``/process/<index>`` of the model file.
         """
-        out.attributes(kind="static", steps=self.steps, solution=self.solution)
+        out.attributes(kind="static", steps=self.steps, solution=self.solution, tolerance=self.tolerance)
 
 
 class DynamicStage(_PurposeStage):
