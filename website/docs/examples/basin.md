@@ -8,8 +8,8 @@ icon: material/file-document-outline
 How does a soft soil basin change earthquake motion at the ground surface?
 This example compares an elastic basin, a plastic basin, and a layered
 background without a basin at three sites. It walks through model construction,
-DRM excitation, and surface-response interpretation. FemoraX runs the nine cases
-on one computer; an optional Femora workflow runs them with OpenSees on TACC.
+DRM excitation, and surface-response interpretation. Femora runs the nine cases
+on one computer.
 
 Within each site, the three configurations share the same geometry, mesh,
 incoming wave field, and recording settings. The no-basin configuration assigns
@@ -59,13 +59,12 @@ changes the surface motion.
 |---|---|
 | Units | m, kN, tonne, s; moduli and stresses in kPa |
 | Physical domain | 128 x 128 x 48 m |
-| Mesh | 4 m bricks; 12,288 physical cells; consistent mass (FemoraX lumps it for explicit stages) |
+| Mesh | 4 m bricks; 12,288 physical cells; lumped mass |
 | Basin | Sphere center (0, 0, 70) m, radius 85 m, intersected with the soil |
 | Materials | Elastic host; elastic or PressureIndependMultiYield basin |
 | Absorber | Eight layers on the sides and bottom; Rayleigh damping setting 0.95 |
 | Analysis | Gravity by dynamic relaxation; explicit shaking at 0.9 of the stable step |
 | Time | 27.4 s; recording interval 0.02 s |
-| Partitions | OpenSees route only: 32 physical + 64 absorber partitions = 96 MPI ranks per case |
 
 <div class="femora-boundary-schematic">
 --8<-- "website/docs/assets/examples/basin/model.svg"
@@ -92,7 +91,7 @@ only the plastic basin has nonlinear material behavior.
 
     Both basin materials use density 1.8 tonne/m3, Vs = 150 m/s, and
     Vp = 300 m/s. These give shear modulus G = 40,500 kPa and bulk modulus
-    K = 108,000 kPa. The plastic material uses cohesion 8 kPa and peak shear
+    K = 108,000 kPa. The plastic material uses cohesion 20 kPa and peak shear
     strain 0.1. The no-basin case retains the same cells but uses their
     corresponding host-layer properties.
 
@@ -142,17 +141,11 @@ only the plastic basin has nonlinear material behavior.
     brings the soil to rest under its weight; in the plastic case the basin is
     then switched to its own law and brought to rest again, while elastic
     materials stay elastic. The weight is then held and the clock reset to 0 s.
-    FemoraX reaches each rest state by dynamic relaxation and stops a stage
+    Femora reaches each rest state by dynamic relaxation and stops a stage
     that does not reach equilibrium. The shaking runs explicitly at 0.9 of the
-    stable step FemoraX computes.
-
-    The OpenSees route keeps its earlier procedure, given to the stages as
-    `opensees` components: two static gravity phases of ten steps each
-    (energy-increment tolerance `1e-8` with factor-once Modified Newton, then
-    `1e-5` with plain Modified Newton after enabling the plastic stage), then
-    Newmark (`gamma=0.5`, `beta=0.25`) with Mumps and factor-once Modified
-    Newton, tolerance `1e-4`, an initial step of 0.01 s, one retry and up to
-    three halving levels. Responses are recorded every 0.02 s.
+    stable step Femora computes. Responses are recorded every 0.02 s. The
+    `opensees` lists hold the OpenSees procedure, described at the end of
+    the page.
 
     ```python
     --8<-- "examples/domain_reduction_method/basin.py:analysis"
@@ -160,7 +153,7 @@ only the plastic basin has nonlinear material behavior.
 
 ## Results
 
-The following comparisons come from FemoraX and cover 0-27.4 s at all three
+The following comparisons come from Femora and cover 0-27.4 s at all three
 sites, with physical viscous damping enabled. Each history contains 1,369
 recorded samples at 0.02 s intervals. Within each site, the three models share
 the same incoming DRM wave field and differ in the material assigned to the
@@ -197,13 +190,22 @@ basin cells.
     the visual scale.
 
     Plastic-case center peaks are lower than the elastic-case peaks in every
-    component at all sites. The horizontal peak ratios are approximately
-    **0.60-1.06**: the yielding basin no longer amplifies the horizontal peaks
-    at the center, and at Sites 2 and 3 lowers the X peak to about 0.6 of the
-    background. The vertical motion still amplifies, by approximately
-    **1.49-1.88**. The clay (PressureIndependMultiYield) yields in shear only:
-    it limits the shear stress passed to the surface, while its bulk response,
-    which carries much of the vertical motion, stays elastic.
+    component at all sites. How much the basin amplifies depends on the
+    strength of the shaking. At Sites 1 and 2, where the background peaks
+    reach 0.43-0.85 g, the clay yields early and the horizontal center peaks
+    fall to approximately **0.46-0.62** of the background. At Site 3, with
+    background peaks of 0.25 g and 0.09 g, the basin amplifies the horizontal
+    peaks by **1.36** in X and **1.74** in Y. The vertical motion amplifies at
+    every site, by approximately **1.53-1.80**. The clay
+    (PressureIndependMultiYield) yields in shear only: it limits the shear
+    stress passed to the surface, while its bulk response, which carries much
+    of the vertical motion, stays elastic.
+
+    Below about 4 m depth the clay is already near its strength when gravity
+    is balanced. With Vp = 2 Vs, the horizontal stress at rest is half the
+    vertical one, so the shear stress from the clay's own weight grows by
+    about 4.5 kPa per meter of depth. A constant cohesion of 20 kPa can carry
+    it to a depth of about 4-5 m.
 
 === "Peak Amplification"
 
@@ -224,9 +226,9 @@ basin cells.
 
     | Site | Elastic Center X / Y / Z | Plastic Center X / Y / Z |
     |---|---|---|
-    | 1 | 2.10 / 2.12 / 2.64 | 0.91 / 0.84 / 1.49 |
-    | 2 | 2.61 / 4.20 / 3.02 | 0.61 / 0.92 / 1.88 |
-    | 3 | 4.35 / 3.51 / 3.11 | 0.60 / 1.06 / 1.50 |
+    | 1 | 2.10 / 2.12 / 2.64 | 0.46 / 0.58 / 1.53 |
+    | 2 | 2.61 / 4.20 / 3.02 | 0.62 / 0.57 / 1.80 |
+    | 3 | 4.35 / 3.51 / 3.11 | 1.36 / 1.74 / 1.74 |
 
     The strongest peak changes occur at the center. Near-edge ratios range
     approximately **0.93-1.13**, and outside ratios **0.91-1.14**. This shows
@@ -237,20 +239,9 @@ basin cells.
     eight nodes per wavelength). Peak accelerations also contain higher
     frequencies, which depend on the mesh and the time step. Below 4 Hz (a
     zero-phase low-pass filter applied to every history) the elastic center
-    ratios are **1.38-3.02**, and the plastic ones **0.43-0.96** horizontally and
-    **1.32-1.87** vertically: the same conclusions.
-
-!!! note "Earlier results"
-
-    Earlier versions of this page showed OpenSees results. Their records had
-    the x motion negated by mistake, and OpenSees negates z when it reads a
-    record, so the incoming field was no longer SW4's wave; it changed mostly
-    the vertical response. Their implicit steps of 0.01 s also added
-    acceleration spikes in the yielding basin. Given the same records and
-    steps, FemoraX reproduces those results (Site 3, elastic center:
-    3.44 / 2.38 / 4.03 against 3.45 / 2.39 / 3.84). They showed horizontal
-    amplification in the plastic basin (1.03-1.77) that SW4's field and
-    explicit steps do not give.
+    ratios are **1.38-3.02**. The plastic ones are **0.35-0.64** horizontally at
+    Sites 1 and 2, **1.31-1.54** at Site 3, and **1.43-1.79** vertically: the
+    same conclusions.
 
 ## Run the Example
 
@@ -263,18 +254,12 @@ basin cells.
     DRM_ROOT = Path("/path/to/drm_inputs")
     ```
 
-    That directory must contain SW4's wave field twice: as SW4 wrote it for
-    FemoraX, and with the z motion negated for the OpenSees route, because
-    OpenSees negates z when it reads an H5DRM record. Both programs then see
-    the same field.
+    That directory must contain SW4's wave field, one record per site:
 
     ```text
     femorax/HaywardFault_SW4_DRM_Site1.h5drm
     femorax/HaywardFault_SW4_DRM_Site2.h5drm
     femorax/HaywardFault_SW4_DRM_Site3.h5drm
-    opensees/HaywardFault_SW4_DRM_Site1.h5drm
-    opensees/HaywardFault_SW4_DRM_Site2.h5drm
-    opensees/HaywardFault_SW4_DRM_Site3.h5drm
     ```
 
 === "2. Run"
@@ -285,7 +270,7 @@ basin cells.
     python examples/domain_reduction_method/basin.py
     ```
 
-    FemoraX runs the nine cases in turn, each in its own folder under
+    Femora runs the nine cases in turn, each in its own folder under
     `example_outputs/basin/build`, then reduces them:
 
     ```python
@@ -323,23 +308,61 @@ basin cells.
     contribution of physical viscous damping, keeping the no-basin case as
     the common background for peak ratios.
 
-## OpenSees on TACC (optional)
+??? note "Run this example in OpenSees"
 
-The workflow exports nine OpenSees models, solves them on Stampede3, and
-reduces the results with the same postprocessor. Set `DRM_ROOT` to a directory
-readable by the remote compute nodes, and `app_id` and `allocation` in
-`fm.submit(...)` for your account.
+    The same script also writes the model for OpenSees. Three things differ
+    from the Femora run:
 
-```python
---8<-- "examples/domain_reduction_method/basin.py:workflow"
-```
+    - **The records.** OpenSees negates z when it reads an H5DRM record, so it
+      reads a copy of SW4's wave field with the z motion negated, in
+      `opensees/` beside `femorax/` under `DRM_ROOT`. Both programs then see
+      the same field.
+    - **The partitions.** The model is cut into 96 parts for OpenSeesMP: 32 for
+      the physical soil and 64 for the absorber (`num_partitions` in step 3).
+    - **The procedure.** The stages carry OpenSees' own procedure as `opensees`
+      components: two static gravity phases of ten steps each (energy-increment
+      tolerance `1e-8` with factor-once Modified Newton, then `1e-5` with
+      Modified Newton after the plastic switch), then explicit shaking with
+      `ExplicitDifference` and a diagonal system at Femora's step, 1.96e-4 s.
+      Earlier versions of this page used implicit steps of 0.01 s, which are
+      too coarse for the yielding basin.
 
-```bash
-python examples/domain_reduction_method/basin.py --opensees
-femora jobs track
-```
+    With this procedure the two programs agree closely away from the DRM
+    layer: over the first 6 s at Site 1, the plastic basin's surface
+    accelerations at the center and near the edge correlate above 0.999, and
+    their peaks agree within 1.3 %. On the layer itself, at the outside probe
+    (60, 0, 0), the accelerations differ more (peaks within 15 %), because
+    Femora's DRM forces include the damping of the layer and OpenSees' do
+    not.
 
-The workflow builds the nine cases sequentially, then runs each site's three
-96-rank solves concurrently, using all 288 cores. Postprocessing starts after
-all solves. Solver logs and exported Tcl are included in the workflow outputs;
-raw VTKHDF remains in the remote workspace under `build/<case>/results`.
+    ```python
+    --8<-- "examples/domain_reduction_method/basin.py:opensees"
+    ```
+
+    The workflow exports the nine cases, solves them on Stampede3, and reduces
+    the results with the same postprocessor. Set `DRM_ROOT` to a directory
+    readable by the remote compute nodes, and `app_id` and `allocation` in
+    `fm.submit(...)` for your account.
+
+    ```python
+    --8<-- "examples/domain_reduction_method/basin.py:export"
+    ```
+
+    ```python
+    --8<-- "examples/domain_reduction_method/basin.py:workflow"
+    ```
+
+    ```python
+    --8<-- "examples/domain_reduction_method/basin.py:submission"
+    ```
+
+    ```bash
+    python examples/domain_reduction_method/basin.py --opensees
+    femora jobs track
+    ```
+
+    The workflow builds the nine cases one after another, then runs each
+    site's three 96-rank solves at once, using all 288 cores. Postprocessing
+    starts after all solves. Solver logs and the exported Tcl come back with
+    the workflow outputs; the raw VTKHDF remains in the remote workspace under
+    `build/<case>/results`.

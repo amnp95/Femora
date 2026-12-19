@@ -10,19 +10,19 @@ def _response_pattern(case_dir):
     """Return the VTKHDF pattern of one case's response.
 
     Args:
-        case_dir: The case folder: a FemoraX run inside it (``femora-*``), or an
+        case_dir: The case folder: a Femora run inside it (``femora-*``), or an
             OpenSees run's ``results`` folder.
 
     Returns:
         The file pattern for ``femora.results.open``.
 
     Raises:
-        ValueError: If the folder holds more than one FemoraX run.
+        ValueError: If the folder holds more than one Femora run.
     """
     runs = sorted(Path(case_dir).glob("femora-*/results/basin_response*.vtkhdf"))
     folders = sorted({path.parent for path in runs})
     if len(folders) > 1:
-        raise ValueError(f"Expected one FemoraX run in {case_dir}, found {len(folders)}")
+        raise ValueError(f"Expected one Femora run in {case_dir}, found {len(folders)}")
     folder = folders[0] if folders else Path(case_dir) / "results"
     return str(folder / "basin_response*.vtkhdf")
 

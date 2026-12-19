@@ -1,4 +1,4 @@
-"""Elastic/plastic basin: build and run with FemoraX; with an optional OpenSees workflow on TACC."""
+"""Elastic/plastic basin: build and run with Femora; with an optional OpenSees workflow on TACC."""
 
 from pathlib import Path
 
@@ -13,7 +13,7 @@ BASIN_MATERIAL = "elastic"  # Options: "elastic", "plastic", "no_basin".
 # Both cases use the elastic legacy density, not Example6's 1.3 tonne/m3.
 BASIN_DENSITY = 1.8
 FINAL_TIME = 27.4  # Shared duration within all three SW4 reference windows.
-DYNAMIC_DT = 0.01  # OpenSees route only: initial implicit step.
+OPENSEES_DT = 1.96e-4  # OpenSees route only: Femora's explicit step, 0.9 of the stable step.
 RECORDER_DT = 0.02
 NO_PHYSICAL_DAMPING = False  # Disable basin/host damping only; retain absorber damping.
 # SW4's wave field, one record per site, in two copies: femorax/ as SW4 wrote it, and
@@ -44,7 +44,7 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
         no_physical_damping: Remove basin and host damping; the absorber keeps its own.
 
     Returns:
-        The model, ready for ``model.run()`` (FemoraX) or ``model.export_to_tcl()``
+        The model, ready for ``model.run()`` (Femora) or ``model.export_to_tcl()``
         (OpenSees), or None when no DRM record is given.
 
     Raises:
@@ -77,14 +77,14 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
         basin_material = model.material.nd.pressure_independ_multi_yield(
             user_name="basin", nd=3, rho=BASIN_DENSITY,
             refShearModul=basin_g, refBulkModul=basin_k,
-            cohesi=8.0, peakShearStra=0.1,
+            cohesi=20.0, peakShearStra=0.1,
         )
     if material != "no_basin":
         # Both basin cases share viscous damping; plasticity adds hysteresis.
         basin_damping = None if no_physical_damping else model.damping.frequency_rayleigh(damping_factor=0.03, f1=3.0, f2=15.0)
         basin_region = model.region.element(user_name="basin", damping=basin_damping)
         # stdBrick expects body force per volume: density times gravity, in kN/m^3.
-        basin_element = model.element.brick.std(ndof=3, material=basin_material, lumped=False, b3=-9.81 * BASIN_DENSITY)
+        basin_element = model.element.brick.std(ndof=3, material=basin_material, lumped=True, b3=-9.81 * BASIN_DENSITY)
     # --8<-- [end:basin-material]
 
     # --8<-- [start:mesh]
@@ -105,7 +105,7 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
         # A region assigns this layer's damping to its host bricks.
         damping = None if no_physical_damping else model.damping.frequency_rayleigh(damping_factor=damping_ratio, f1=3.0, f2=15.0)
         region = model.region.element(user_name=name, damping=damping)
-        element = model.element.brick.std(ndof=3, material=layer_material, lumped=False, b3=-9.81 * density)
+        element = model.element.brick.std(ndof=3, material=layer_material, lumped=True, b3=-9.81 * density)
         # 33 points span each horizontal direction: 32 cells across 128 m.
         # StructuredGrid produces hexahedral corner ordering required by stdBrick.
         # RectilinearGrid would produce voxels with a different node order.
@@ -145,8 +145,8 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
         print(f"Geometry built in {output}. Pass drm_file to build the analysis.")
     else:
         # --8<-- [start:boundary]
-        # 3. Partition the physical soil and add absorbing rows at sides and bottom.
-        # 32 physical + 64 absorbing partitions = 96 MPI ranks.
+        # 3. Add absorbing rows at sides and bottom. The partitions are for OpenSees
+        # only (32 physical + 64 absorbing = 96 MPI ranks); Femora cuts the model itself.
         model.assembler.create_section(meshparts=part_names, num_partitions=32, partition_algorithm="kd-tree")
         model.interface.boundary.absorber(
             num_layers=8, num_partitions=64, partition_algo="kd-tree",
@@ -163,11 +163,9 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
         model.constraint.sp.fix_macro_z_min(dofs=[1, 1, 1], tol=0.01)
         # --8<-- [end:boundary]
 
-        # --8<-- [start:analysis]
-        # 4. Define the stages, loading, and recorders without running them yet.
-        # FemoraX brings the model to rest by dynamic relaxation and shakes it
-        # explicitly. The `opensees` components keep the OpenSees route's
-        # procedure: static gravity with Mumps, then implicit Newmark.
+        # --8<-- [start:opensees]
+        # The OpenSees procedure, used only when the model is exported to OpenSees:
+        # static gravity with Mumps, then explicit shaking at Femora's step.
         # ICNTL14 increases Mumps workspace allowance; ICNTL7 selects ordering.
         # Hold the body-force loading fixed and correct equilibrium for 10 steps.
         gravity_elastic = model.analysis.static(
@@ -187,13 +185,31 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
             num_steps=10, max_retries=0,
         )
         # Elastic materials ignore stage updates; the plastic basin yields after the switch.
-        gravity = model.analysis.gravity(opensees=[
+        opensees_gravity = [
             model.actions.update_material_stage_to_elastic(),
             gravity_elastic,
             model.actions.update_material_stage_to_plastic(),
             gravity_reequilibrate,
             model.actions.set_time(0.0),
-        ])
+        ]
+        # Explicit shaking with the lumped mass: one diagonal solve a step, so the
+        # Linear algorithm and one iteration.
+        opensees_shaking = model.analysis.transient(
+            name="basin_response", constraint_handler=model.analysis.constraint.plain(),
+            numberer=model.analysis.numberer.parallelrcm(), system=model.analysis.system.mpidiagonal(),
+            test=model.analysis.test.fixednumiter(num_iter=1),
+            algorithm=model.analysis.algorithm.linear(),
+            integrator=model.analysis.integrator.explicitdifference(),
+            dt=OPENSEES_DT, final_time=final_time, initialize=True, max_retries=0,
+        )
+        # --8<-- [end:opensees]
+
+        # --8<-- [start:analysis]
+        # 4. Define the stages, loading, and recorders without running them yet.
+        # Femora brings the model to rest by dynamic relaxation and shakes it
+        # explicitly at 0.9 of the stable step it computes. The `opensees`
+        # lists hold the OpenSees procedure of the cell above.
+        gravity = model.analysis.gravity(opensees=opensees_gravity)
         # The DRM file supplies the incoming layered-background wave field.
         # Identity transformation preserves its coordinates and physical units.
         drm = model.pattern.h5drm(
@@ -206,18 +222,7 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
             file_base_name="basin_response.vtkhdf",
             resp_types=["disp", "vel", "accel", "stress3D6", "strain3D6"], delta_t=RECORDER_DT,
         )
-        # OpenSees route: implicit Newmark with Mumps, reusing the tangent
-        # factorization; retry once, then halve failed steps up to three levels.
-        transient = model.analysis.transient(
-            name="basin_response", constraint_handler=model.analysis.constraint.plain(),
-            numberer=model.analysis.numberer.parallelrcm(), system=model.analysis.system.mumps(icntl14=400, icntl7=7),
-            test=model.analysis.test.energyincr(tol=1.0e-4, max_iter=8, print_flag=0),
-            algorithm=model.analysis.algorithm.modifiednewton(factor_once=True),
-            integrator=model.analysis.integrator.newmark(gamma=0.5, beta=0.25),
-            dt=DYNAMIC_DT, final_time=final_time, initialize=True, max_retries=1,
-            num_sublevels=3, num_substeps=2,
-        )
-        dynamic = model.analysis.dynamic(final_time=final_time, opensees=[transient])
+        dynamic = model.analysis.dynamic(final_time=final_time, opensees=[opensees_shaking])
         # 5. Put the full execution sequence together here, for all three cases.
         model.process.add_step(gravity, "Bring the soil to rest under its weight")
         model.process.add_step(drm, "Apply the layered background wave field")
@@ -228,7 +233,7 @@ def build_model(drm_file=None, output_dir=Path("example_outputs/basin"),
 
 # --8<-- [start:run]
 def run_case(site, material, final_time=FINAL_TIME, root=Path("example_outputs/basin/build")):
-    """Run one site and material case with FemoraX on this computer.
+    """Run one site and material case with Femora on this computer.
 
     Args:
         site: SW4 site number, 1, 2, or 3.
@@ -244,12 +249,13 @@ def run_case(site, material, final_time=FINAL_TIME, root=Path("example_outputs/b
         drm_file=DRM_ROOT / "femorax" / f"HaywardFault_SW4_DRM_Site{site}.h5drm",
         output_dir=case_dir, material=material, final_time=final_time,
     )
-    # FemoraX writes the recorders inside its own run folder.
+    # Femora writes the recorders inside its own run folder.
     model.set_results_folder("results")
     return model.run(output_dir=case_dir)
 # --8<-- [end:run]
 
 
+# --8<-- [start:export]
 def build_case(context, material, site, final_time):
     """Export one case's OpenSees Tcl for the TACC workflow.
 
@@ -271,6 +277,7 @@ def build_case(context, material, site, final_time):
     model.export_to_tcl(str(tcl_file), progress_callback=lambda *_: None)
     print(f"Exported {tcl_file}; launch with 96 MPI ranks.")
     return tcl_file
+# --8<-- [end:export]
 
 
 def postprocess_results(context, final_time):
@@ -369,7 +376,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--opensees", action="store_true",
-                        help="Submit the OpenSees workflow to TACC instead of running FemoraX here")
+                        help="Submit the OpenSees workflow to TACC instead of running Femora here")
     args = parser.parse_args()
     if args.opensees:
         submit_opensees_workflow()
