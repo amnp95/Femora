@@ -5,10 +5,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # =============================================================================
 
-from typing import List, Optional, Union
+from typing import TYPE_CHECKING, List, Optional, Union
 
 from femora.core.element_base import Element
 from femora.core.material_base import Material
+
+if TYPE_CHECKING:
+    from femora.io.model_file import ModelFileGroup
 
 
 class PML3DElement(Element):
@@ -184,6 +187,30 @@ class PML3DElement(Element):
             if self.Cp is not None:
                 elestr += f" -Cp {self.Cp}"
         return elestr
+
+    def export(self, out: "ModelFileGroup") -> None:
+        """Write this element definition into its group of a FemoraX model file.
+
+        The options are written as in the Tcl command: ``alpha0`` and ``beta0``
+        when set, otherwise ``m``, ``R`` and ``Cp`` when set.
+
+        Args:
+            out: Group ``/elements/<index>`` of the model file.
+        """
+        explicit = self.alpha0 is not None and self.beta0 is not None
+        out.attributes(
+            type="PML",
+            material=self._material.tag,
+            thickness=self.PML_Thickness,
+            mesh_type=self.meshType,
+            mesh_parameters=[float(x) for x in self.meshTypeParameters],
+            newmark=[self.gamma, self.beta, self.eta, self.ksi],
+            alpha0=self.alpha0 if explicit else None,
+            beta0=self.beta0 if explicit else None,
+            m=None if explicit else self.m,
+            R=None if explicit else self.R,
+            Cp=None if explicit else self.Cp,
+        )
 
     @classmethod
     def _is_material_compatible(cls, material: Material) -> bool:

@@ -12,7 +12,7 @@ from typing import Any, Sequence
 import h5py
 import numpy as np
 
-SCHEMA_VERSION = (1, 19)
+SCHEMA_VERSION = (1, 20)
 
 _INT32_MIN = int(np.iinfo(np.int32).min)
 _INT32_MAX = int(np.iinfo(np.int32).max)

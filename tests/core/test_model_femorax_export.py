@@ -769,3 +769,71 @@ def test_a_vtkhdf_recorder_of_nodes_is_checked(tmp_path, options, message):
     arguments.update(options)
     with pytest.raises(ValueError, match=message):
         model.recorder.vtkhdf(**arguments)
+
+
+def test_export_writes_a_pml_layer(tmp_path):
+    model = Model(model_name="femorax_pml_test", model_path=str(tmp_path))
+    soil = model.material.nd.elastic_isotropic(user_name="soil", E=2.0e8, nu=0.25, rho=2000.0)
+    brick = model.element.brick.std(ndof=3, material=soil)
+    model.meshpart.volume.uniform_rectangular_grid(
+        user_name="soil",
+        element=brick,
+        x_min=-1.0,
+        x_max=1.0,
+        y_min=-1.0,
+        y_max=1.0,
+        z_min=-2.0,
+        z_max=0.0,
+        nx=2,
+        ny=2,
+        nz=2,
+    )
+    model.interface.boundary.absorber(
+        num_layers=1,
+        num_partitions=1,
+        partition_algo="kd-tree",
+        geometry="Rectangular",
+        rayleigh_damping=0.10,
+        match_damping=False,
+        boundary_type="PML",
+    )
+    model.assembler.create_section(meshparts=["soil"], num_partitions=0, merge_points=True)
+    model.assembler.assemble(merge_points=True, progress_callback=lambda *_: None)
+    model.constraint.sp.fix_macro_z_min(dofs=[1] * 9, tol=1.0e-6)
+    model.export()
+    with h5py.File(tmp_path / "femorax_pml_test.femorax.h5", "r") as f:
+        assert tuple(f.attrs["schema_version"]) == SCHEMA_VERSION
+        groups = [f[f"elements/{name}"] for name in f["elements"]]
+        (pml,) = [group for group in groups if group.attrs["type"] == "PML"]
+        assert pml.attrs["material"] == soil.tag
+        assert pml.attrs["thickness"] == 1.0
+        assert pml.attrs["mesh_type"] == "Box"
+        np.testing.assert_allclose(pml.attrs["mesh_parameters"], [0.0, 0.0, 0.0, 2.0, 2.0, 2.0])
+        np.testing.assert_allclose(pml.attrs["newmark"], [0.5, 0.25, 1.0 / 12.0, 1.0 / 48.0])
+        assert pml.attrs["m"] == 2.0 and pml.attrs["R"] == 1.0e-8
+        assert "Cp" not in pml.attrs and "alpha0" not in pml.attrs and "beta0" not in pml.attrs
+        assert pml["connectivity"].shape[1] == 8
+        ndf = dict(zip(f["nodes/tags"][:], f["nodes/ndf"][:]))
+        assert {int(ndf[n]) for n in pml["connectivity"][:].ravel()} == {9}
+        assert "equal_dof" in f["constraints/mp"]
+
+
+def test_a_pml_element_with_alpha_and_beta_writes_them(tmp_path):
+    model = Model(model_name="femorax_pml_element_test", model_path=str(tmp_path))
+    soil = model.material.nd.elastic_isotropic(user_name="soil", E=2.0e8, nu=0.25, rho=2000.0)
+    element = model.element.brick.pml3d(
+        ndof=9,
+        material=soil,
+        PML_Thickness=2.0,
+        meshType="general",
+        meshTypeParameters=[1.0, 0.0, -2.0, 1.0, 0.0, 0.0],
+        alpha0=3.0,
+        beta0=150.0,
+    )
+    with ModelFile(str(tmp_path / "pml.h5")) as out:
+        element.export(out.group("elements/000000"))
+    with h5py.File(tmp_path / "pml.h5", "r") as f:
+        attrs = f["elements/000000"].attrs
+        assert attrs["type"] == "PML" and attrs["mesh_type"] == "General"
+        assert attrs["alpha0"] == 3.0 and attrs["beta0"] == 150.0
+        assert "m" not in attrs and "R" not in attrs and "Cp" not in attrs
