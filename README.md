@@ -1,329 +1,163 @@
-<!-- <div align="center">
-  <img src="docs/images/logo.png" alt="FEMORA Logo" width="750"/> -->
-<div align="center" style="height:530px; overflow:hidden;">
-  <img src="website/ReadMe.png"" alt="FEMORA Logo" width="350">
-</div>
-  <!-- <h1>FEMORA</h1> -->
-  <!-- <p><strong>Fast Efficient Meshing for OpenSees-based Resilience Analysis</strong></p> -->
-  <p><em>A powerful Python framework for finite element meshing and seismic analysis</em></p>
+<div align="center">
+  <img src="https://raw.githubusercontent.com/GeotechUW/Femora/main/website/ReadMe.png" alt="Femora" width="350">
+
+  <p><em>Build, run and read 3D soil and soil-structure models in Python</em></p>
 
   <p>
-    <a href="https://pypi.org/project/femora/"><img src="https://img.shields.io/pypi/v/femora?color=blue&label=PyPI" alt="PyPI Version"/></a>
-    <a href="https://pypi.org/project/femora/"><img src="https://img.shields.io/pypi/pyversions/femora" alt="Python Versions"/></a>
-    <a href="https://github.com/amnp95/Femora/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="Apache-2.0 License"/></a>
-    <a href="https://amnp95.github.io/Femora/"><img src="https://img.shields.io/badge/docs-online-brightgreen" alt="Documentation"/></a>
-    <a href="https://github.com/amnp95/Femora/stargazers"><img src="https://img.shields.io/github/stars/amnp95/Femora?style=social" alt="GitHub Stars"/></a>
+    <a href="https://pypi.org/project/femora/"><img src="https://img.shields.io/pypi/v/femora?color=blue&label=PyPI" alt="PyPI version"/></a>
+    <a href="https://pypi.org/project/femora/"><img src="https://img.shields.io/pypi/pyversions/femora" alt="Python versions"/></a>
+    <a href="https://github.com/GeotechUW/Femora/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="Apache-2.0 license"/></a>
+    <a href="https://femora.io/docs/"><img src="https://img.shields.io/badge/docs-femora.io-brightgreen" alt="Documentation"/></a>
   </p>
 </div>
 
 ---
 
-## Overview
+**Femora** (Fast Efficient Meta-modeling for OpenSees-based Resilience Analysis) is a Python
+library for large 3D models in geotechnical and earthquake engineering. You build a model from
+reusable parts (soil layers, piles, foundations, buildings and the interfaces between them),
+run it on your own computer with `model.run()`, and read the results in Python. The same model
+can also be exported as an OpenSees Tcl script.
 
-**FEMORA** (Fast Efficient Meshing for OpenSees-based Resilience Analysis) is a Python-based framework designed to simplify the creation, management, and analysis of complex finite element models for seismic analysis. Built on top of [OpenSees](https://opensees.berkeley.edu/), FEMORA provides an intuitive API for mesh generation, material definition, analysis configuration, and visualization — with a specialized focus on soil dynamics, geotechnical engineering, and seismic simulations.
+## Features
 
-Whether you are a researcher performing large-scale parametric studies or an engineer building site-response models, FEMORA streamlines the entire workflow from geometry definition to OpenSees TCL export.
-
----
-
-## Table of Contents
-
-- [Key Features](#key-features)
-- [Architecture Overview](#architecture-overview)
-- [Installation](#installation)
-- [Quick Start](#quick-start)
-- [Python API](#python-api)
-- [Examples](#examples)
-- [Documentation](#documentation)
-- [Contributing](#contributing)
-- [License](#license)
-- [Citing FEMORA](#citing-femora)
-- [Contact](#contact)
-
----
-
-## Key Features
-
-| Feature | Description |
-|---------|-------------|
-| **Powerful Mesh Generation** | Create complex 3D (and 2D) soil and structural models with minimal code using an intuitive, high-level Python API |
-| **HPC-Ready Domain Decomposition** | Parallel computing support with METIS-based domain decomposition for large-scale simulations |
-| **Domain Reduction Method (DRM)** | Advanced seismic wave propagation technique for realistic regional-to-local scale analysis |
-| **Perfectly Matched Layers (PML)** | Absorbing boundary elements to eliminate spurious wave reflections at model boundaries |
-| **Comprehensive Material Library** | 50+ material models including elastic, elastoplastic, pressure-dependent, and user-defined materials |
-| **Full OpenSees Coverage** | Access all elements, materials, constraints, recorders, analysis types, and algorithms available in OpenSees |
-| **Built-in Visualization** | Interactive 3D visualization powered by PyVista for model inspection and result analysis |
-| **OpenSees TCL Export** | Seamless export to OpenSees TCL scripts for direct simulation |
-| **Interfaces & Constraints** | Advanced interface elements for soil-structure interaction, contact, and coupling |
-
----
-
-## Architecture Overview
-
-FEMORA is organized into modular components, each accessible through a unified API:
-
-```
-femora/
-├── material/       # Material definitions (nD, uniaxial, and more)
-├── element/        # Element types (brick, tetrahedron, truss, etc.)
-├── mesh/           # Mesh part creation and assembly
-├── region/         # Region and subdomain management
-├── constraint/     # Boundary conditions and constraints
-├── damping/        # Rayleigh and other damping models
-├── pattern/        # Load patterns and ground motions
-├── timeseries/     # Time series for dynamic loading
-├── analysis/       # Solvers, algorithms, integrators, and tests
-├── recorder/       # Output recorders for results
-├── drm/            # Domain Reduction Method components
-├── interface/      # Interface and coupling elements
-├── partitioner/    # METIS-based domain decomposition
-└── process/        # Analysis process management
-```
-
-All components are accessible through the top-level `femora` module via a single import.
-
----
+- **Models from reusable parts.** Mesh parts for soil, beams and structures, assembled into one
+  model and inspected in 3D with PyVista while you write the script.
+- **Soil and structures.** Brick elements, elastic and multi-yield soil materials, beams and
+  braces with fiber sections, embedded piles and foundations with contact and separation.
+- **Earthquake input.** Base excitation, the Domain Reduction Method (DRM) and absorbing
+  boundaries (PML and damping layers).
+- **Staged analyses.** Gravity, construction in stages, pushovers and dynamic shaking, written
+  as an ordered process.
+- **Built-in solver.** `model.run()` runs the analysis on your CPU cores; results are written as
+  VTKHDF files and read with `femora.results`.
+- **High-performance computing.** Partitioned models and job scripts for clusters.
 
 ## Installation
 
-### Requirements
-
-- **Python** 3.9 or higher
-- **Operating System**: Windows, macOS, or Linux
-
-### Option 1: Install from PyPI (Recommended)
-
 ```bash
-# Basic installation
-pip install femora
-
-# Full installation with all optional dependencies
-pip install femora[all]
-
-# For Jupyter notebook usage
-pip install femora[jupyter]
-```
-
-### Option 2: Install from Source
-
-```bash
-git clone https://github.com/amnp95/Femora.git
-cd Femora
-
-pip install -e .            # Basic installation
-pip install -e ".[all]"     # Full installation with all dependencies
-```
-
-### Option 3: Using Conda
-
-```bash
-# Clone the repository first
-git clone https://github.com/amnp95/Femora.git
-cd Femora
-
-# Create and activate the conda environment
-conda env create -f environment.yml
-conda activate Femora
-```
-
-### Using a Virtual Environment (Recommended for all methods)
-
-```bash
-# Create a virtual environment
-python -m venv femora-env
-
-# Activate — Linux / macOS
-source femora-env/bin/activate
-
-# Activate — Windows
-femora-env\Scripts\activate
-
-# Then install
 pip install femora
 ```
 
-### Verify Installation
+Femora needs Python 3.9 or newer. On Linux (x86-64 and ARM) and on macOS with Apple Silicon,
+this also installs the solver used by `model.run()`. On other systems Femora builds models
+and exports them for OpenSees.
+
+Check what a local run will use:
 
 ```python
-import femora
-print(femora.__version__)
+import femora as fm
+
+fm.info()
 ```
 
----
+For notebooks, install `pip install "femora[jupyter]"`. To work on Femora itself:
 
-## Quick Start
+```bash
+git clone https://github.com/GeotechUW/Femora.git
+cd Femora
+pip install -e .
+```
 
-The following example creates a 3D layered soil profile and exports it to an OpenSees TCL file:
+More options are on the [installation page](https://femora.io/docs/installation/).
+
+## Quick start
+
+A four-metre steel cantilever with a downward load at its tip:
 
 ```python
-from femora.core.model import Model
+import femora as fm
 
-model = Model()
-
-# --- Define materials ---
-soil_region = model.region.get(0)
-
-dense_mat = model.material.nd.elastic_isotropic(
-    user_name="Dense Ottawa Sand",
-    e_mod=2.0e7, nu=0.3, rho=2.02,
+model = fm.Model()
+section = model.section.beam.elastic(
+    user_name="cantilever_section",
+    E=200.0e9, A=0.04, Iz=1.333333333e-4, Iy=1.333333333e-4, G=76.923e9, J=2.25e-4,
 )
-
-loose_mat = model.material.nd.elastic_isotropic(
-    user_name="Loose Ottawa Sand",
-    e_mod=1.5e7, nu=0.3, rho=1.94,
+transformation = model.transformation.transformation3d(
+    transf_type="Linear", vecxz_x=0.0, vecxz_y=0.0, vecxz_z=1.0,
 )
-
-# --- Define elements ---
-dense_elem = model.element.brick.std(
-    ndof=3,
-    material=dense_mat,
-    b1=0.0, b2=0.0, b3=-9.81 * 2.02,
+beam = model.element.beam.disp(
+    ndof=6, section=section, transformation=transformation, numIntgrPts=2,
 )
-
-loose_elem = model.element.brick.std(
-    ndof=3,
-    material=loose_mat,
-    b1=0.0, b2=0.0, b3=-9.81 * 1.94,
+model.meshpart.line.single_line(
+    user_name="cantilever", element=beam,
+    x0=0.0, y0=0.0, z0=0.0, x1=4.0, y1=0.0, z1=0.0, number_of_lines=4,
 )
-
-# --- Create mesh parts (layered soil column 20m x 20m x 18m) ---
-model.meshpart.volume.uniform_rectangular_grid(
-    user_name="Layer1",
-    element=dense_elem,
-    region=soil_region,
-    x_min=-10, x_max=10, y_min=-10, y_max=10,
-    z_min=-18, z_max=-8, nx=20, ny=20, nz=10,
-)
-
-model.meshpart.volume.uniform_rectangular_grid(
-    user_name="Layer2",
-    element=loose_elem,
-    region=soil_region,
-    x_min=-10, x_max=10, y_min=-10, y_max=10,
-    z_min=-8, z_max=0, nx=20, ny=20, nz=8,
-)
-
-# --- Assemble the model ---
-model.assembler.create_section(meshparts=["Layer1", "Layer2"], num_partitions=2)
+model.assembler.create_section(meshparts=["cantilever"])
 model.assembler.assemble()
 
-# --- Export to OpenSees TCL ---
-model.export_to_tcl("soil_model.tcl")
+model.constraint.sp.fix_x(xCoordinate=0.0, dofs=[1, 1, 1, 1, 1, 1], tol=1.0e-9)
+tip = model.mask.nodes.near_point(point=(4.0, 0.0, 0.0), radius=1.0e-9)
+load = model.pattern.plain(time_series=model.time_series.linear(factor=1.0))
+load.add_load.node(node_mask=tip, values=[0.0, 0.0, -1000.0, 0.0, 0.0, 0.0])
+
+recorder = model.recorder.vtkhdf(name="cantilever", resp_types=["disp"])
+model.process.add_step(load, "The tip load")
+model.process.add_step(recorder, "Record the displacements")
+model.process.add_step(model.analysis.static(steps=10), "Apply the load in equal steps")
+
+results = model.run()
+with results.open() as response:
+    tip_node = response.nearest_point((4.0, 0.0, 0.0), tolerance=1.0e-6)
+    displacement = response.point_history("displacement", tip_node, component="z")
+print(f"Tip displacement = {displacement[-1] * 1000:.3f} mm")
 ```
 
-For a complete walkthrough including seismic loading, boundary conditions, and analysis setup, see the [Quick Start Guide](https://amnp95.github.io/Femora/introduction/quick_start.html).
-
----
-
-## Python API
-
-Use the full Python API for programmatic model creation — ideal for automation, batch processing, parametric studies, and integration into larger workflows or CI/CD pipelines.
-
-```python
-from femora.core.model import Model
-
-model = Model()
-# Build model programmatically
-model.material.nd.elastic_isotropic(...)
-model.element.brick.std(...)
-model.meshpart.volume.uniform_rectangular_grid(...)
-model.assembler.assemble()
-model.export_to_tcl("model.tcl")
-```
-
----
+The [Elastic Cantilever tutorial](https://femora.io/docs/tutorials/elastic-cantilever/) explains
+each step and compares the result with beam theory.
 
 ## Examples
 
-The `examples/` directory contains ready-to-run scripts covering a wide range of applications:
+The [tutorials and examples](https://femora.io/docs/tutorials-and-examples/) on the website show
+each model with its results. Their scripts are in [`examples/`](https://github.com/GeotechUW/Femora/tree/main/examples):
 
-### Site Response Analysis
-Simulate seismic wave propagation through layered soil profiles.
-- **Example 1**: 3D layered soil column under Kobe earthquake excitation
-- **Example 2**: Multi-layer soil model with absorbing boundaries (PML)
-- **Example 3**: Nonlinear soil response with pressure-dependent materials
-- **Example 4**: Parametric study of soil column response
-
-### Domain Reduction Method (DRM)
-Couple regional seismic simulations with local site-scale models.
-- **Example 1–5**: DRM application with varying source-to-site configurations
-
-### Soil-Structure Interaction (SSI)
-Model the coupled behavior of structures founded on soil.
-- **Example 0–4**: Embedded foundations, pile groups, and frame structures on layered soil
-
-### PML Verification
-Validate Perfectly Matched Layer absorbing boundaries.
-- Wave absorption tests in 3D media
-
-### EE-UQ Integration
-Connect with SimCenter's EE-UQ workflow for uncertainty quantification.
-
-Browse all examples: [`examples/`](examples/) | [Online Tutorials](https://amnp95.github.io/Femora/introduction/examples.html)
-
----
+| Folder | Models |
+|---|---|
+| `tutorials/` | elastic cantilever, cyclic loading of steel, reinforced-concrete fiber column, uniform damping, seismic waves with DRM |
+| `site_response/` | layered elastic and nonlinear soil columns, a partitioned soil domain, a deconvolved Ricker wave |
+| `construction/` | staged construction, embankment construction |
+| `soil_structure_interaction/` | laterally loaded pile, dynamic pile-soil interaction, two-pile bents, foundation contact and separation |
+| `domain_reduction_method/` | elastic and plastic basin |
+| `buildings/` | steel concentrically braced frame |
 
 ## Documentation
 
-Full documentation is available at **[amnp95.github.io/Femora](https://amnp95.github.io/Femora)**:
-
-| Section | Description |
-|---------|-------------|
-| [Getting Started](https://amnp95.github.io/Femora/introduction/getting_started.html) | First steps: installation and setup |
-| [Installation Guide](https://amnp95.github.io/Femora/introduction/installation.html) | Detailed platform-specific instructions |
-| [Quick Start Tutorial](https://amnp95.github.io/Femora/introduction/quick_start.html) | Build your first model step-by-step |
-| [Examples & Tutorials](https://amnp95.github.io/Femora/introduction/examples.html) | Practical examples from simple to advanced |
-| [Technical Reference](https://amnp95.github.io/Femora/technical/index.html) | API documentation for all components |
-| [Developer Guide](https://amnp95.github.io/Femora/developer/index.html) | Contributing, code style, and development setup |
-
----
+The documentation is at **[femora.io/docs](https://femora.io/docs/)**:
+[installation](https://femora.io/docs/installation/),
+[getting started](https://femora.io/docs/getting_started/),
+[concepts](https://femora.io/docs/concepts/),
+[tutorials and examples](https://femora.io/docs/tutorials-and-examples/),
+[API reference](https://femora.io/docs/reference/) and
+[performance and scaling](https://femora.io/docs/verification/performance-and-scaling/).
 
 ## Contributing
 
-Contributions are welcome! Here's how to get started:
-
-1. **Fork** the repository on GitHub
-2. **Clone** your fork locally: `git clone https://github.com/<your-username>/Femora.git`
-3. **Create a branch** for your feature or fix: `git checkout -b feature/my-feature`
-4. **Make your changes** following the [contribution guide](CONTRIBUTING.md)
-5. **Test** your changes: `pytest tests/`
-6. **Submit a pull request** with a clear description of your changes
-
-For detailed instructions, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Developer Guide](https://amnp95.github.io/Femora/developer/index.html).
-
-Please report bugs and request features via [GitHub Issues](https://github.com/amnp95/Femora/issues).
-
----
+Bug reports and feature requests are welcome in
+[GitHub Issues](https://github.com/GeotechUW/Femora/issues). To contribute code, read
+[CONTRIBUTING.md](https://github.com/GeotechUW/Femora/blob/main/CONTRIBUTING.md), then open a
+pull request; run `pytest tests/` before you do.
 
 ## License
 
-This project is licensed under the **Apache License 2.0** — see the [LICENSE](LICENSE) file for details.
+Femora is licensed under the [Apache License 2.0](https://github.com/GeotechUW/Femora/blob/main/LICENSE).
+The solver package that `pip install femora` adds (`femorax`) has its own terms, shown with the
+package.
 
----
+## Citing Femora
 
-## Citing FEMORA
-
-If you use FEMORA in your research or projects, please cite it as:
+If you use Femora in your research, please cite it as:
 
 ```bibtex
 @software{femora2025,
   author    = {Amin Pakzad and Pedro Arduino},
-  title     = {{FEMORA}: {F}ast {E}fficient {M}eshing for {O}pen{S}ees-based {R}esilience {A}nalysis},
+  title     = {{Femora}: {F}ast {E}fficient {M}eta-modeling for {O}pen{S}ees-based {R}esilience {A}nalysis},
   year      = {2025},
-  url       = {https://github.com/amnp95/Femora},
+  url       = {https://github.com/GeotechUW/Femora},
   note      = {University of Washington}
 }
 ```
 
----
-
 ## Contact
 
-**Amin Pakzad** — [amnp95@uw.edu](mailto:amnp95@uw.edu) — University of Washington  
-**Pedro Arduino** — [parduino@uw.edu](mailto:parduino@uw.edu) — University of Washington
-
-- **Bug reports & feature requests**: [GitHub Issues](https://github.com/amnp95/Femora/issues)
-- **Discussions & questions**: [GitHub Discussions](https://github.com/amnp95/Femora/discussions)
-- **Documentation**: [amnp95.github.io/Femora](https://amnp95.github.io/Femora)
-- **Source code**: [github.com/amnp95/Femora](https://github.com/amnp95/Femora)
-
+**Amin Pakzad**, [amnp95@uw.edu](mailto:amnp95@uw.edu), University of Washington<br>
+**Pedro Arduino**, [parduino@uw.edu](mailto:parduino@uw.edu), University of Washington

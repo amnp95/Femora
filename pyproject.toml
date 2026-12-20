@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "femora"
 version = "0.2.0"
-description = "Fast Efficient Meshing for OpenSees-based Resilience Analysis"
+description = "Fast Efficient Meta-modeling for OpenSees-based Resilience Analysis"
 readme = "README.md"
 authors = [
     {name = "Amin Pakzad", email = "amnp95@uw.edu"},
@@ -88,9 +88,9 @@ simcenter = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/amnp95/Femora"
-Documentation = "https://amnp95.github.io/Femora"
-Repository = "https://github.com/amnp95/Femora"
+Homepage = "https://femora.io/"
+Documentation = "https://femora.io/docs/"
+Repository = "https://github.com/GeotechUW/Femora"
 
 [project.scripts]
 femora = "femora.cli:main"

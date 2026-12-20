@@ -92,16 +92,6 @@ conda activate femora
 pip install femora
 ```
 
-If you are working from the repository and want to start from the included environment file:
-
-```bash
-conda env create -f environment.yml
-conda activate myenv
-pip install -e .
-```
-
-If you rename the environment in `environment.yml`, activate that name instead of `myenv`.
-
 ## Configure OpenSees
 
 Femora exports models for OpenSees and can register the executable used by
