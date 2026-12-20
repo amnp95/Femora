@@ -153,6 +153,7 @@ logical CPUs, you might see
 
 ```text
   CPU threads    OpenMP enabled
+  Thread pinning off
   GPU backend    None in this build
   MPI support    disabled
   model.run()    CPU · 4 threads (OpenMP) · 1 process
@@ -163,6 +164,12 @@ thread count for a single analysis with `model.run(threads=4)`. To set a
 default for the session, set `OMP_NUM_THREADS` before starting Python.
 A serial solver uses one thread. Detecting a GPU alone does not enable GPU execution.
 Check the selected backend on the `model.run()` line.
+
+**Thread pinning** keeps each thread on one CPU core. It is off by default,
+which suits laptops, workstations and computers that run several analyses at
+once. On a large server that runs one analysis at a time, pinning is usually
+faster: set `OMP_PROC_BIND=spread` and `OMP_PLACES=threads` before starting
+Python. macOS does not support pinning.
 
 You can also check that the main workflow entry is available:
 

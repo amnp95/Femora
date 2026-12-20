@@ -28,6 +28,20 @@ class InfoTests(unittest.TestCase):
         self.assertIn("None in this build", report)
         self.assertIn("disabled", report)
 
+    def test_thread_pinning(self):
+        output = (
+            "FemoraX 1\nexecution spaces: Serial OpenMP\n"
+            "default space: OpenMP (concurrency 4, SIMD width 1)\nMPI: disabled\n"
+        )
+        report = _solver_summary(
+            output + "thread pinning: off (for the best speed on large servers: "
+            "OMP_PROC_BIND=spread OMP_PLACES=threads)"
+        )
+        self.assertIn("Thread pinning off\n", report)
+        report = _solver_summary(output + "thread pinning: spread, places threads")
+        self.assertIn("Thread pinning spread, places threads\n", report)
+        self.assertNotIn("Thread pinning", _solver_summary(output))
+
     def test_cuda(self):
         report = _solver_summary(
             "FemoraX 1\nexecution spaces: OpenMP Cuda\n"

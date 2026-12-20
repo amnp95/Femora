@@ -41,6 +41,7 @@ def _solver_summary(output):
     enabled = spaces[1].split()
     gpu = [name for name in enabled if name.lower() in {"cuda", "hip", "sycl"}]
     mpi = re.search(r"^MPI: (enabled|disabled)$", output, re.M)
+    pinning = re.search(r"^thread pinning: ([^(\n]+?)(?: \(.*\))?$", output, re.M)
     cpu = "Serial only" if "Serial" in enabled else "No CPU backend"
     if "OpenMP" in enabled:
         cpu = "OpenMP enabled"
@@ -48,13 +49,15 @@ def _solver_summary(output):
         default = f"CPU · {count} thread{'s' if count != '1' else ''} ({backend})"
     else:
         default = backend
-    return "\n".join([
-        f"FemoraX {version[1]}",
-        f"  CPU threads    {cpu}",
+    lines = [f"FemoraX {version[1]}", f"  CPU threads    {cpu}"]
+    if pinning:
+        lines.append(f"  Thread pinning {pinning[1]}")
+    lines += [
         f"  GPU backend    {', '.join(gpu) or 'None in this build'}",
         f"  MPI support    {mpi[1] if mpi else 'unknown'}",
         f"  model.run()    {default} · 1 process",
-    ])
+    ]
+    return "\n".join(lines)
 
 
 def info() -> None:
