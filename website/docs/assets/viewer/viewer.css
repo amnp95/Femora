@@ -86,6 +86,20 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #287f91;outline-offs
   .pile-view .mesh-controls .toggles label {gap:4px}
 }
 
+/* Anchor the contact controls inside the iframe, including short viewports. */
+.contact-view .mesh-controls {
+  top:10px; bottom:52px; transform:none;
+  overflow-y:auto; overscroll-behavior:contain;
+  align-content:start; gap:8px;
+  box-sizing:border-box; padding:2px 6px 2px 2px;
+}
+.contact-view .mesh-controls button {padding:5px 8px}
+.contact-view #viewport > canvas {
+  position:absolute; left:8px; bottom:8px;
+  width:92px; height:92px; pointer-events:none;
+}
+.contact-view #viewport > canvas[hidden] {display:none}
+
 /* Keep the form at reading size while the 3D canvas scales independently. */
 .frame-panel {
   --rule:color-mix(in srgb, currentColor 20%, transparent);

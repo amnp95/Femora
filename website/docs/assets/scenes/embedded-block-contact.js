@@ -173,7 +173,9 @@ export async function createScene(root) {
         <input type="range" id="soil-opacity" min="0" max="100" value="100">
       </label>
       <div class="legend" role="group" aria-label="Show or hide a part"></div>`);
-    document.body.classList.add('pile-view', 'region-view');
+    document.body.classList.add('pile-view', 'region-view', 'contact-view');
+    // Keep the orientation indicator outside the scrollable control panel.
+    document.querySelector('#viewport').append(controls.panel.querySelector('canvas'));
     const legend = controls.panel.querySelector('.legend');
     for (const item of [soil, pit, block, ...Object.values(faces)]) {
       const button = document.createElement('button');
