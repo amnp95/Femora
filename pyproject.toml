@@ -21,6 +21,9 @@ classifiers = [
 requires-python = ">=3.9"
 
 dependencies = [
+    # The solver, at Femora's own version, on the platforms it is built for; elsewhere
+    # Femora installs without it and still writes OpenSees models.
+    "femorax==0.2.0; (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64')) or (sys_platform == 'darwin' and platform_machine == 'arm64')",
     "pandas>=1.5",
     "h5py>=3.13.0",
     "imageio",

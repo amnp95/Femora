@@ -17,8 +17,21 @@ from femora.results.run import RunResults, load
 from femora.runtime import RuntimeExecutionError, RuntimeSetupError
 
 
+def _package_executable() -> Path | None:
+    """Return the program of the installed ``femorax`` package, if there is one."""
+    try:
+        import femorax
+    except ImportError:
+        return None
+    try:
+        path = Path(femorax.executable())
+    except FileNotFoundError:
+        return None
+    return path if os.access(path, os.X_OK) else None
+
+
 def _executable() -> Path:
-    """Find an explicit override, packaged binary, sibling build or PATH command."""
+    """Find an explicit override, the femorax package, packaged binary, sibling build or PATH command."""
     name = "femorax.exe" if os.name == "nt" else "femorax"
     override = os.environ.get("FEMORA_FEMORAX")
     if override:
@@ -26,6 +39,10 @@ def _executable() -> Path:
         if not resolved:
             raise RuntimeSetupError(f"FEMORA_FEMORAX is not executable: {override}")
         return Path(resolved).resolve()
+
+    packaged = _package_executable()
+    if packaged is not None:
+        return packaged
 
     package = Path(__file__).resolve().parents[1]
     candidates = [package / "bin" / name]
@@ -41,8 +58,8 @@ def _executable() -> Path:
     if system:
         return Path(system).resolve()
     raise RuntimeSetupError(
-        "FemoraX was not found. Install a Femora wheel with the solver for this platform "
-        "or set FEMORA_FEMORAX to a development executable."
+        "FemoraX was not found. Install it with 'pip install femorax' (Linux x86-64 and ARM, "
+        "Apple Silicon macOS) or set FEMORA_FEMORAX to a development executable."
     )
 
 
