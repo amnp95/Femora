@@ -20,7 +20,21 @@ it once per angle.
 
 ## Model
 
-![Rotated two-pile bent geometry schematic](../assets/examples/rotated-two-pile-bent/model.svg)
+=== "3D view"
+
+    <div class="femora-embed">
+      <iframe src="../../assets/viewer/viewer.html?scene=../scenes/bent-basin-mesh.js&amp;data=../examples/rotated-two-pile-bent/mesh.json"
+              title="Interactive mesh of the rotated two-pile bent and soil"
+              style="height:460px" loading="lazy"></iframe>
+    </div>
+
+    Choose an angle to rotate the piles and cap about global z. Lower the soil
+    opacity or cut at y = 0 to see the embedded piles. These controls change
+    only the illustration; each analysis angle remains a separate example run.
+
+=== "Dimensions"
+
+    ![Rotated two-pile bent geometry schematic](../assets/examples/rotated-two-pile-bent/model.svg)
 
 The domain is a 30 m by 30 m soil block extending 28 m deep. Standard brick
 elements (`stdBrick`) use 1 m horizontal spacing. Vertically, the mesh has

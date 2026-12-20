@@ -99,6 +99,9 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #287f91;outline-offs
   width:92px; height:92px; pointer-events:none;
 }
 .contact-view #viewport > canvas[hidden] {display:none}
+.mesh-controls .plane-actions {display:flex; gap:6px}
+.mesh-controls .plane-actions button {border:1px solid var(--rule); justify-content:center; flex:1}
+.mesh-controls .plane-actions button::before {display:none}
 
 /* Keep the form at reading size while the 3D canvas scales independently. */
 .frame-panel {

@@ -71,8 +71,25 @@ and surface radius approximately 48.22 m. Whole bricks are assigned by their
 cell centers, producing a stepped interface. Shared basin and host nodes are
 merged during assembly so that the materials form one continuous soil domain.
 
-![Basin mesh: perspective cutaway and center section showing the stepped interface](../assets/examples/basin/mesh.png#only-light)
-![Basin mesh: perspective cutaway and center section showing the stepped interface](../assets/examples/basin/mesh_dark.png#only-dark)
+=== "3D mesh"
+
+    <div class="femora-embed">
+      <iframe src="../../assets/viewer/viewer.html?scene=../scenes/bent-basin-mesh.js&amp;data=../examples/basin/mesh.json"
+              title="Interactive local basin mesh with six host layers"
+              style="height:460px" loading="lazy"></iframe>
+    </div>
+
+    The physical soil mesh opens with a cut at y = 0. Drag the gold center
+    to move the plane, its arrow to slide through the mesh, or either colored
+    ring to rotate it. **Flip half** switches the retained side; **Reset plane**
+    restores the initial cut. Hide the widget for an unobstructed section, or
+    disable cutting to see the whole domain. Select a layer to hide it and
+    reveal the stepped basin.
+
+=== "Static mesh views"
+
+    ![Basin mesh: perspective cutaway and center section showing the stepped interface](../assets/examples/basin/mesh.png#only-light)
+    ![Basin mesh: perspective cutaway and center section showing the stepped interface](../assets/examples/basin/mesh_dark.png#only-dark)
 
 The cutaway and center section show the physical soil mesh. The absorbing
 extension is omitted from this view. All cases use small-strain brick elements;
