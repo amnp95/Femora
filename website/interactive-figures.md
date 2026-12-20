@@ -231,10 +231,15 @@ Run the example once for each `BOUNDARY` (`"Fixed"`, `"PML"` and
 `"Rayleigh"`), then run
 `python scripts/dynamic_pile_plots.py example_outputs/dynamic_pile_soil_interaction`.
 The script reads the newest run of each boundary and writes `boundaries.json`.
+It also runs the example's deconvolution again, without an analysis, and writes
+the surface target and the incident motion to `incident.json`.
 Add `--check` to verify the saved data against the same runs. No test reruns
 the example, because the three runs take several minutes together. The
 histories keep every recorded sample of the 12 s: the pile head's and the
 ground's x displacement and the ground's z displacement 4 m from the pile.
+`python scripts/dynamic_pile_movie.py example_outputs/dynamic_pile_soil_interaction`
+reads the same runs and writes `boundaries.mp4`, the three sections at y = 0
+played together over the first 3 s, in about two minutes.
 
 ### Two-pile bent under DRM excitation
 
@@ -242,7 +247,21 @@ Run the example, then
 `python scripts/two_pile_bent_plots.py example_outputs/two_pile_bent_drm`.
 The script reads the newest run and writes `response.json`. Add `--check` to
 verify the saved data against the same run. No test reruns the example,
-because the run takes about half an hour on a CPU node. The head histories
+because the run takes about a minute on one NVIDIA H200. The head histories
 keep every recorded sample of the 4 s. The pile envelopes keep the largest and
-smallest x displacement at each of a pile's 17 beam nodes and the bending
-moment about y at both ends of its 16 beams.
+smallest x displacement at each of a pile's 17 beam nodes, and the bending
+moment about y at the beam nodes above the ground and at the middle of each
+buried beam. Both profiles get axes centred on zero.
+`python scripts/two_pile_bent_movie.py example_outputs/two_pile_bent_drm`
+reads the same run and writes `bent-motion.mp4`, the 3D movie, in about a
+minute.
+
+### Meshes of the two PML examples
+
+Run `python website/scripts/generate_pml_example_assets.py` to refresh the
+`mesh.json` of the dynamic pile and two-pile bent examples, or add `--check` to
+verify them. The generator assembles each example without running an analysis,
+once for every outer boundary the example offers. It saves the exterior faces of
+each soil layer, of the DRM layer (the outer brick layer of the physical soil)
+and of each absorbing layer, with the beam elements, their radius and the nodal
+masses. Both pages show them with `assets/scenes/soil-structure-pml.js`.

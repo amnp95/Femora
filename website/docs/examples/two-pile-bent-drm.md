@@ -17,7 +17,20 @@ wave-loading and absorbing-boundary setup used here.
 
 ## Model
 
-![Two embedded piles connected by an elevated beam, with a center mass and absorbing boundaries](../assets/examples/two-pile-bent-drm/model.svg){ style="display: block; width: 100%; max-width: 640px; margin: 0 auto;" }
+=== "3D view"
+
+    <div class="femora-embed">
+      <iframe src="../../assets/viewer/viewer.html?scene=../scenes/soil-structure-pml.js&amp;data=../examples/two-pile-bent-drm/mesh.json"
+              title="Interactive mesh of the bent, the soil, the DRM layer and the PML"
+              style="height:460px" loading="lazy"></iframe>
+    </div>
+
+    Lower the soil opacity to see the piles below the ground. Select a region
+    in the list to hide or show it.
+
+=== "Dimensions"
+
+    ![Section and plan of the two-pile bent, the soil box, the DRM layer and the PML, to scale](../assets/examples/two-pile-bent-drm/model.svg){ style="display: block; width: 100%; max-width: 920px; margin: 0 auto;" }
 
 The physical soil box is 16 m long, 6 m wide, and 8 m deep. It uses homogeneous
 elastic soil with Young's modulus 200 MPa, Poisson's ratio 0.4, and density
@@ -26,10 +39,10 @@ No material damping is assigned to the physical soil.
 
 The piles lie at `x = -2.5` m and `x = +2.5` m, with `y = 0`. Both extend from
 `z = -5` m to `z = +3` m. Each has 16 beam-column elements and a circular
-1.5 m diameter elastic section. Two connecting beam segments, of five elements
+0.75 m diameter elastic section. Two connecting beam segments, of five elements
 each, meet at `(0, 0, 3)` m. At this joint, we assign a 25,000 kg nodal mass to
 represent lateral inertia in the x direction. The beams themselves carry a
-density of 2,400 kg/m3, about 47 t above the ground, with their rotary inertia.
+density of 2,400 kg/m3, about 12 t above the ground, with their rotary inertia.
 The connecting beam uses the same section as the piles and can bend; it is not a
 rigid cap.
 
@@ -138,26 +151,42 @@ two pile heads and the beam center; the two below show, along both piles, the
 largest and smallest x displacement and bending moment about y over the run.
 
 <femora-plot src="../../assets/examples/two-pile-bent-drm/response.json" name="heads" size="full" legend="only">Legend of the head histories.</femora-plot>
-<femora-plot src="../../assets/examples/two-pile-bent-drm/response.json" name="heads" size="full" height="240" decimals="2" legend="none">X displacement of the left pile head, the beam center and the right pile head.</femora-plot>
+<femora-plot src="../../assets/examples/two-pile-bent-drm/response.json" name="heads" size="full" height="240" decimals="2" legend="none" style="--plot-width: 70%">X displacement of the left pile head, the beam center and the right pile head.</femora-plot>
 <femora-plot src="../../assets/examples/two-pile-bent-drm/response.json" name="displacement" size="full" legend="only">Legend of the pile envelopes.</femora-plot>
-<div class="plot-row plot-cols-2">
+<div class="plot-row plot-cols-2" style="max-width: 75%; margin: 0 auto">
 <femora-plot src="../../assets/examples/two-pile-bent-drm/response.json" name="displacement" size="full" height="360" decimals="2" legend="none">Largest and smallest x displacement along both piles.</femora-plot>
 <femora-plot src="../../assets/examples/two-pile-bent-drm/response.json" name="moment" size="full" height="360" decimals="0" legend="none">Largest and smallest bending moment about y along both piles.</femora-plot>
 </div>
 
-All three locations reach their largest displacement near 0.21 s, about
-7.8 mm, then the motion dies out as the waves leave through the PML: after
-2 s the bent is at rest. The two pile heads move almost together, consistent
-with the symmetric bent and the vertically incident wave, and the beam center
-follows with a slightly larger peak (7.88 mm against 7.83 mm). Similar motion
-does not make the connecting beam rigid; it remains an elastic part of the
-model.
+The movie shows the run in 3D: the back half of the physical soil, cut at
+y = 0 and colored by its x displacement, with the piles, the beam and the
+mass. Every displacement is magnified 150 times; the PML is not shown.
 
-The bending moment reaches about 660 kN m near the ground surface and
-1,110 kN m at the pile heads, where the beam joins the piles, and changes sign
-in between, as in a frame with stiff joints. An envelope combines extremes
-reached at different times; it is not a deformed shape or a moment diagram at
-one instant.
+<div class="femora-video">
+  <video controls preload="none" aria-label="Soil, piles, beam and mass of the two-pile bent during the DRM wave, in 3D">
+    <source src="../../assets/examples/two-pile-bent-drm/bent-motion.mp4" type="video/mp4">
+  </video>
+</div>
+
+All three locations reach their largest displacement at 0.23 s, about
+7.8 mm. The two pile heads move almost together, consistent with the symmetric
+bent and the vertically incident wave, and the beam center follows with a
+slightly larger peak (7.87 mm against 7.79 mm). Similar motion does not make
+the connecting beam rigid; it remains an elastic part of the model. The soil
+comes to rest within about 1 s, as the waves leave through the PML. The bent
+keeps swaying at about 5.9 Hz: it has no damping of its own, and its sway
+decays only as the piles pass energy to the soil, by about a fifth every half
+second, to 2 mm in the last half second.
+
+The bending moment reaches about 258 kN m at the ground surface and 242 kN m
+at the pile heads, where the beam joins the piles, and changes sign about
+halfway up the free length, as in a frame with stiff joints. Below the ground
+it falls to about a tenth of its peak 2.5 m down. Above the ground the plot
+shows the beams' end moments, which agree at every node. Below the ground the
+embedded interfaces apply moments at the pile nodes, so the two beams that meet
+at a node carry slightly different end moments; there the plot shows each
+beam's moment at its middle. An envelope combines extremes reached at different
+times; it is not a deformed shape or a moment diagram at one instant.
 
 ## Parallel execution
 
@@ -195,6 +224,42 @@ or one GPU.
     ```
 
     On one NVIDIA H200 the run takes about a minute.
+
+??? example "Run the same model with OpenSees"
+    The script stays as it is except for three lines. In step 6, replace the
+    run line with the Tcl export, and leave out the code that reads the
+    results.
+
+    ```python
+    # In place of: results = model.run(output_dir=OUTPUT)
+    model.export_to_tcl("bent.tcl")
+    ```
+
+    The model needs OpenSeesMP. In one process, OpenSees' default direct
+    solver, UmfPack, runs out of memory at the first step. Partition the
+    model in step 3: set `num_partitions=8` in the absorber call, and add it
+    to the section of the soil, piles and beam.
+
+    ```python
+    model.interface.boundary.absorber(
+        num_layers=4, num_partitions=8, partition_algo="kd-tree", geometry="Rectangular",
+        boundary_type="PML", rayleigh_damping=0.05, match_damping=False,
+    )
+    model.assembler.create_section(
+        meshparts=["soil", "pile_left", "pile_right", "cap_left", "cap_right"], num_partitions=8,
+    )
+    ```
+
+    Run the Tcl file on 16 processes, 8 for the soil and the bent and 8 for
+    the PML, with an OpenSeesMP build that supports VTKHDF.
+
+    ```bash
+    mpiexec -n 16 OpenSeesMP bent.tcl
+    ```
+
+    The Tcl file runs Femora's default OpenSees procedure for the dynamic
+    stage: Newmark with Newton at the time step of the wave field, 0.001 s,
+    with the MUMPS solver.
 
 ??? example "View the complete Python script"
     ```python

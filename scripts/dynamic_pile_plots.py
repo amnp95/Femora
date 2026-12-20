@@ -1,4 +1,4 @@
-"""Publish the dynamic pile example's boundary comparison.
+"""Publish the dynamic pile example's incident wave and boundary comparison.
 
 Each boundary takes minutes to run, so this script reduces finished runs
 instead of running the example. Run the example once with each ``BOUNDARY``,
@@ -7,11 +7,14 @@ then:
     python scripts/dynamic_pile_plots.py example_outputs/dynamic_pile_soil_interaction
 
 Each boundary's newest run below ``fixed``, ``pml`` and ``rayleigh`` is read.
+The incident wave comes from the example's own deconvolution, run again here.
 """
 
 import argparse
 import json
+import os
 from pathlib import Path
+import tempfile
 
 import numpy as np
 
@@ -19,6 +22,9 @@ from femora.results.run import load
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "examples/soil_structure_interaction/dynamic_pile_soil_interaction.py"
+# The example's wave-field block ends here; the analysis follows it.
+WAVE_END = "    # --8<-- [end:drm]"
 ASSETS = ROOT / "website/docs/assets/examples/dynamic-pile-soil-interaction"
 BOUNDARIES = (("fixed", "Fixed"), ("pml", "PML"), ("rayleigh", "Rayleigh"))
 FINAL_TIME = 12.0
@@ -28,6 +34,38 @@ POINTS = (
     ("ground_x", (4.0, 0.0, 0.0), "x", "Ground 4 m from the pile, x displacement (mm)"),
     ("ground_z", (4.0, 0.0, 0.0), "z", "Ground 4 m from the pile, z displacement (mm)"),
 )
+
+
+def incident_wave():
+    """Deconvolve the surface target as the example does.
+
+    The example runs up to the end of its wave-field block, in a temporary
+    folder, so the plot shows the motion its runs receive.
+
+    Returns:
+        The surface target and the incident motion in g, on the incident clock.
+    """
+    source = SOURCE.read_text()
+    if source.count(WAVE_END) != 1:
+        raise ValueError("Expected one end of the wave-field block in the example")
+    previous = Path.cwd()
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            os.chdir(folder)
+            case = {"__name__": "__main__", "__file__": str(SOURCE)}
+            exec(compile(source.split(WAVE_END)[0], str(SOURCE), "exec"), case)
+        finally:
+            os.chdir(previous)
+    incident, surface, _ = case["transfer_function"].deconvolve(case["surface_motion"], return_all=True)
+    if not (incident.unit_in_g and surface.unit_in_g and np.array_equal(incident.time, surface.time)):
+        raise ValueError("Expected both motions in g on one clock")
+
+    def line(label, motion):
+        points = np.column_stack((motion.time, motion.acceleration)).round(6).tolist()
+        return {"label": label, "kind": "line", "points": points}
+
+    return {"x": "Time (s)", "y": "Acceleration (g)",
+            "series": [line("Surface target", surface), line("Incident motion", incident)]}
 
 
 def newest_run(runs, boundary):
@@ -67,7 +105,7 @@ def histories(results):
 
 
 def main():
-    """Reduce the three runs and write, or check, the page's plot data."""
+    """Reduce the three runs and the incident wave and write, or check, the page's plot data."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("runs", type=Path, nargs="?", default=Path("example_outputs/dynamic_pile_soil_interaction"),
                         help="Folder holding the example's fixed, pml and rayleigh runs")
@@ -84,14 +122,15 @@ def main():
             late = np.abs(history[time > 8.0]).max()
             print(f"{label:8s} {name}: peak {np.abs(history).max():.3f} mm, largest after 8 s {late:.4f} mm")
 
-    destination = ASSETS / "boundaries.json"
-    data = json.dumps(plots, allow_nan=False, separators=(",", ":")) + "\n"
-    if args.check:
-        if not destination.exists() or destination.read_text() != data:
-            raise SystemExit("Stale plot data in boundaries.json. Run the generator without --check")
-    else:
-        destination.write_text(data)
-    print(f"{'Checked' if args.check else 'Updated'} {destination.name}")
+    for name, content in (("boundaries.json", plots), ("incident.json", {"incident": incident_wave()})):
+        destination = ASSETS / name
+        data = json.dumps(content, allow_nan=False, separators=(",", ":")) + "\n"
+        if args.check:
+            if not destination.exists() or destination.read_text() != data:
+                raise SystemExit(f"Stale plot data in {name}. Run the generator without --check")
+        else:
+            destination.write_text(data)
+        print(f"{'Checked' if args.check else 'Updated'} {name}")
 
 
 if __name__ == "__main__":

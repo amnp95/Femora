@@ -10,6 +10,7 @@ The newest run below the given folder is read.
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -79,6 +80,22 @@ def envelope(values, elevations):
     return maximum + minimum, len(maximum)
 
 
+def symmetric_ticks(values):
+    """Choose axis ticks centred on zero that cover the values.
+
+    Args:
+        values: The values the axis shows.
+
+    Returns:
+        Ticks from ``-limit`` to ``limit`` in a few equal steps on each side of zero.
+    """
+    largest = float(np.abs(values).max())
+    unit = 10.0 ** math.floor(math.log10(largest / 3.0))
+    step = next(n * unit for n in (1, 2, 2.5, 5, 10) if n * unit >= largest / 3.0)
+    count = math.floor(largest / step) + 1
+    return [round(k * step, 6) for k in range(-count, count + 1)]
+
+
 def main():
     """Reduce the run and write, or check, the page's plot data."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -108,8 +125,14 @@ def main():
             # Bending about global y; the upper end's moment is reversed so both ends share one sign.
             lower = forces[:, :, 4] / 1000.0
             upper = -forces[:, :, 10] / 1000.0
-            moment = np.stack((lower, upper), axis=2).reshape(len(time), -1)  # the order of end_z.ravel()
-            piles[label] = (1000.0 * displacement, mesh.points[nodes, 2], moment, end_z.ravel())
+            # Above the ground the beams' end moments, which agree at every node there. Below it the interface
+            # applies moments at the nodes, so each beam's moment at its middle, exact for the beam, is used.
+            buried = end_z[:, 1] <= 1.0e-6
+            moment = np.column_stack((lower[:, 0], (lower[:, buried] + upper[:, buried]) / 2.0,
+                                      lower[:, ~buried][:, :1], upper[:, ~buried]))
+            moment_z = np.concatenate(([end_z[0, 0]], end_z[buried].mean(axis=1), end_z[~buried][:1, 0],
+                                       end_z[~buried][:, 1]))
+            piles[label] = (1000.0 * displacement, mesh.points[nodes, 2], moment, moment_z)
     if abs(time[-1] - FINAL_TIME) > 0.01 or not all(np.isfinite(v).all() for v in heads.values()):
         raise ValueError(f"Expected finite histories to {FINAL_TIME} s")
 
@@ -117,13 +140,15 @@ def main():
         {"label": label, "kind": "line",
          "points": [[round(float(t), 3), round(float(v), 4)] for t, v in zip(time, history, strict=True)]}
         for label, history in heads.items()]}}
+    # Both profiles span equal ranges on either side of zero.
     plots["displacement"] = {"x": "x displacement (mm)", "y": "Elevation (m)", "yTicks": [-5, -3, -1, 1, 3],
-                             "series": []}
-    plots["moment"] = {"x": "My (kN m)", "y": "Elevation (m)", "yTicks": [-5, -3, -1, 1, 3], "series": []}
-    for label, (displacement, node_z, moment, end_z) in piles.items():
+                             "xTicks": symmetric_ticks([pile[0] for pile in piles.values()]), "series": []}
+    plots["moment"] = {"x": "My (kN m)", "y": "Elevation (m)", "yTicks": [-5, -3, -1, 1, 3],
+                       "xTicks": symmetric_ticks([pile[2] for pile in piles.values()]), "series": []}
+    for label, (displacement, node_z, moment, moment_z) in piles.items():
         points, split = envelope(displacement, node_z)
         plots["displacement"]["series"].append({"label": label, "kind": "line", "points": points, "breaks": [split]})
-        points, split = envelope(moment, end_z)
+        points, split = envelope(moment, moment_z)
         plots["moment"]["series"].append({"label": label, "kind": "line", "points": points, "breaks": [split]})
     for label, history in heads.items():
         print(f"{label}: peak x displacement {np.abs(history).max():.3f} mm")

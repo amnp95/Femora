@@ -13,6 +13,26 @@ function load(path) {
   return datasets.get(url.href);
 }
 
+// Series switched off from a legend, by dataset: every plot of that dataset on
+// the page hides them, and their colors and the axes stay as they were.
+const hidden = new Map();
+
+function datasetKey(host) {
+  return new URL(host.getAttribute("src"), document.baseURI).href;
+}
+
+function toggleSeries(host, label) {
+  const key = datasetKey(host);
+  const labels = hidden.get(key) ?? new Set();
+  if (!labels.delete(label)) labels.add(label);
+  hidden.set(key, labels);
+  for (const plot of document.querySelectorAll("femora-plot")) {
+    if (plot.getAttribute("src") && datasetKey(plot) === key) plot.redraw?.();
+  }
+  // Redrawing replaces the legend, so return the focus to the same key.
+  [...host.querySelectorAll(".plot-legend button")].find(button => button.textContent === label)?.focus();
+}
+
 function svg(parent, tag, attributes, text = "") {
   const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
@@ -109,14 +129,23 @@ function draw(host, plot, width = 500, height = 306) {
 
   const samples = [];
   let barIndex = 0;
+  // With several series each legend key is a button that shows or hides its series.
+  const switchable = plot.series.length > 1;
+  const off = hidden.get(datasetKey(host)) ?? new Set();
   plot.series.forEach(({label, kind, points, breaks = []}, i) => {
     const color = `var(--plot-${i % 4})`;
-    const key = document.createElement("span");
+    const key = document.createElement(switchable ? "button" : "span");
     key.style.setProperty("--series", color);
     key.className = kind === "line" && i === 1 ? "dashed" : kind;
     key.textContent = label;
+    if (switchable) {
+      key.type = "button";
+      key.setAttribute("aria-pressed", String(!off.has(label)));
+      key.addEventListener("click", () => toggleSeries(host, label));
+    }
     legend.append(key);
     const offset = kind === "bar" ? (barIndex++ - (bars.length - 1) / 2) * barWidth : 0;
+    if (off.has(label)) return;
     const coords = points.map(([a, b]) => {
       const px = x.project(a + offset), py = y.project(b);
       samples.push({label, px, py, a, b});
@@ -192,7 +221,7 @@ function inspect(chart, fragment, samples, plot, format) {
   });
   chart.addEventListener("focus", () => show(0));
   chart.addEventListener("keydown", event => {
-    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key) || !samples.length) return;
     event.preventDefault();
     const count = samples.length;
     show((index + (event.key === "ArrowRight" ? 1 : -1) + count) % count);
@@ -225,16 +254,22 @@ customElements.define("femora-plot", class extends HTMLElement {
       const plot = labels
         ? {...source, series: source.series.filter(item => labels.includes(item.label))}
         : source;
-      if (!this.hasAttribute("height")) return draw(this, plot);
+      if (!this.hasAttribute("height")) {
+        this.redraw = () => draw(this, plot);
+        return this.redraw();
+      }
 
       // Recompute coordinates when a hidden tab opens or the column resizes.
       const height = Math.max(180, Number(this.getAttribute("height")) || 180);
       let previousWidth = 0;
+      this.redraw = () => {
+        if (previousWidth) draw(this, plot, Math.max(previousWidth, 320), height);
+      };
       this.observer = new ResizeObserver(([entry]) => {
         const width = Math.round(entry.contentRect.width);
         if (width && width !== previousWidth) {
-          draw(this, plot, Math.max(width, 320), height);
           previousWidth = width;
+          this.redraw();
         }
       });
       this.observer.observe(this);

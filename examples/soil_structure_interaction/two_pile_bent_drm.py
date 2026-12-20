@@ -53,7 +53,7 @@ model.meshpart.volume.uniform_rectangular_grid(
 
 # %%
 # --8<-- [start:bent]
-pile_diameter = 1.5
+pile_diameter = 0.75
 pile_e = 1.0e10
 pile_area = math.pi * pile_diameter**2 / 4.0
 pile_i = math.pi * pile_diameter**4 / 64.0

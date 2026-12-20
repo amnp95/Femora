@@ -76,6 +76,9 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #287f91;outline-offs
 .pile-view .interface {display:flex; align-items:center; gap:8px; cursor:pointer}
 .pile-view .interface input {accent-color:#b35219}
 .pile-view .mesh-controls canvas {left:calc(-66vw + 8px)}
+/* Region keys switch their region off and on; a boundary without its layer hides its key. */
+.region-view .legend button[aria-pressed=false] {opacity:.5}
+.region-view .legend button[hidden] {display:none}
 @media(max-width:540px) {
   .pile-view #viewport {right:43%}
   .pile-view .mesh-controls {left:58%; width:40%}

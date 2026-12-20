@@ -15,59 +15,26 @@ once per boundary.
 
 ## Model
 
-<div class="femora-boundary-schematic">
-<svg viewBox="0 0 920 500" role="img" aria-labelledby="dynamic-pile-title dynamic-pile-desc">
-  <title id="dynamic-pile-title">Dynamic pile-soil boundary study</title>
-  <desc id="dynamic-pile-desc">Cross-section of a pile in two soil layers with a DRM loading boundary and absorbing layers on the sides and base.</desc>
-  <defs>
-    <marker id="wave-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-      <path d="M0,0 L8,4 L0,8 Z" fill="var(--md-accent-fg-color)" />
-    </marker>
-  </defs>
+=== "3D view"
 
-  <!-- Fixed exterior faces bound the absorbing elements. -->
-  <line x1="90" y1="105" x2="90" y2="465" class="schematic-outer-fixity" />
-  <line x1="830" y1="105" x2="830" y2="465" class="schematic-outer-fixity" />
-  <line x1="90" y1="465" x2="830" y2="465" class="schematic-outer-fixity" />
+    <div class="femora-embed">
+      <iframe src="../../assets/viewer/viewer.html?scene=../scenes/soil-structure-pml.js&amp;data=../examples/dynamic-pile-soil-interaction/mesh.json"
+              title="Interactive mesh of the pile, the soil, the DRM layer and each absorbing boundary"
+              style="height:460px" loading="lazy"></iframe>
+    </div>
 
-  <!-- Absorbing elements exist inside the fixed lateral and base faces. -->
-  <rect x="90" y="105" width="65" height="295" class="schematic-absorber" />
-  <rect x="765" y="105" width="65" height="295" class="schematic-absorber" />
-  <rect x="90" y="400" width="740" height="65" class="schematic-absorber" />
+    Choose a boundary to see its absorbing layer, and lower the soil opacity
+    to see the pile. Select a region in the list to hide or show it.
 
-  <!-- A one-element DRM layer surrounds the inner soil on sides and base. -->
-  <rect x="155" y="105" width="50" height="245" class="schematic-drm-layer" />
-  <rect x="715" y="105" width="50" height="245" class="schematic-drm-layer" />
-  <rect x="155" y="350" width="610" height="50" class="schematic-drm-layer" />
+=== "Dimensions"
 
-  <!-- The inner physical soil. -->
-  <rect x="205" y="105" width="510" height="75" class="schematic-soil-upper" />
-  <rect x="205" y="180" width="510" height="170" class="schematic-soil-lower" />
+    <div class="femora-boundary-schematic">
+    --8<-- "website/docs/assets/examples/dynamic-pile-soil-interaction/model.svg"
+    </div>
 
-  <line x1="460" y1="63" x2="460" y2="325" class="schematic-pile" />
-  <rect x="436" y="42" width="48" height="28" rx="3" class="schematic-mass" />
-
-  <!-- Small wave fronts radiate from several elevations along the pile. -->
-  <path d="M450 150 C430 146, 414 148, 394 157" class="schematic-wave" />
-  <path d="M470 150 C490 146, 506 148, 526 157" class="schematic-wave" />
-  <path d="M450 215 C428 211, 410 214, 388 225" class="schematic-wave" />
-  <path d="M470 215 C492 211, 510 214, 532 225" class="schematic-wave" />
-  <path d="M450 280 C430 277, 414 281, 394 292" class="schematic-wave" />
-  <path d="M470 280 C490 277, 506 281, 526 292" class="schematic-wave" />
-
-  <text x="460" y="30" text-anchor="middle" class="schematic-label">Pile-head mass</text>
-  <text x="475" y="94" class="schematic-label">Pile</text>
-  <text x="220" y="137" class="schematic-label">Upper soil: Vs = 190 m/s</text>
-  <text x="220" y="210" class="schematic-label">Lower soil: Vs = 240 m/s</text>
-  <text x="460" y="382" text-anchor="middle" class="schematic-drm-label">One-element DRM layer</text>
-  <text x="460" y="440" text-anchor="middle" class="schematic-absorber-label">PML or Rayleigh absorbing layer</text>
-  <text x="545" y="286" class="schematic-label">Radiated waves</text>
-  <text x="850" y="165" transform="rotate(90 850 165)" class="schematic-fixed-label">Fixed exterior face</text>
-</svg>
-</div>
-
-The schematic shows an absorbing-boundary case. The inner soil is followed by
-one DRM element layer, then the PML or Rayleigh absorbing layer. Fixities are
+The schematic is drawn to scale with the PML; the dashed line marks where the
+five Rayleigh layers end instead. The outer element layer of the physical soil
+is the DRM layer, and the absorbing layer surrounds it. Fixities are
 applied at the exterior side and base faces, outside the absorbing elements.
 The ground surface remains free. In the `Fixed` case, the absorbing layer is
 omitted and the exterior faces of the finite soil domain are constrained.
@@ -92,9 +59,10 @@ corresponding incident motion. It then creates an H5DRM load around the
 physical domain. This supplies the same incoming wave field to every boundary
 case.
 
-<div class="femora-result-figure" markdown>
-![Surface target and deconvolved DRM incident acceleration](../assets/examples/dynamic-pile-soil-interaction/drm-acceleration-history.png)
-</div>
+<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
+<script type="module" src="../../javascripts/femora-plot.js"></script>
+
+<femora-plot src="../../assets/examples/dynamic-pile-soil-interaction/incident.json" name="incident" size="wide" decimals="3">Surface target and the deconvolved incident acceleration.</femora-plot>
 
 ## Change Only The Outer Boundary
 
@@ -181,9 +149,6 @@ The tabs below present the model construction blocks from
 
 ## Results
 
-<link rel="stylesheet" href="../../stylesheets/femora-plot.css">
-<script type="module" src="../../javascripts/femora-plot.js"></script>
-
 Each boundary was run once for the full 12 s.
 
 <femora-plot src="../../assets/examples/dynamic-pile-soil-interaction/boundaries.json" name="head_x" size="full" legend="only">Legend of the boundary plots.</femora-plot>
@@ -191,6 +156,18 @@ Each boundary was run once for the full 12 s.
 <div class="plot-row plot-cols-2">
 <femora-plot src="../../assets/examples/dynamic-pile-soil-interaction/boundaries.json" name="ground_x" size="full" height="220" decimals="3" legend="none">Ground x displacement 4 m from the pile.</femora-plot>
 <femora-plot src="../../assets/examples/dynamic-pile-soil-interaction/boundaries.json" name="ground_z" size="full" height="220" decimals="3" legend="none">Ground z displacement 4 m from the pile.</femora-plot>
+</div>
+
+The movie plays the three runs side by side over their first 3 s. Each panel is
+the section at y = 0, colored by the soil's x displacement, with the pile and
+its head mass drawn at 150 times their displacement; the cursor below follows
+the pile-head histories. The color range stops at 0.5 mm, so the incoming pulse exceeds it
+while it passes and the waves that return from the boundaries stay visible.
+
+<div class="femora-video">
+  <video controls preload="none" aria-label="Section of the soil and pile for fixed faces, the PML and Rayleigh layers, played together">
+    <source src="../../assets/examples/dynamic-pile-soil-interaction/boundaries.mp4" type="video/mp4">
+  </video>
 </div>
 
 The first peaks agree within 2 %, at about 8.7 mm: the pulse reaches the
@@ -259,6 +236,46 @@ peak with the PML, 41 % with the Rayleigh layers and 111 % with fixed faces.
     The solver cuts the model into one piece per process and keeps the pile
     in one piece with the soil it is tied to. PML elements run in one process
     for now, so the `PML` case uses threads or a GPU.
+
+??? example "Run the same model with OpenSees"
+    The script stays as it is except for one line. In step 6, replace the run
+    line with the Tcl export, and leave out the code that reads the results.
+
+    ```python
+    # In place of: results = model.run(output_dir=OUTPUT)
+    model.export_to_tcl("pile.tcl")
+    ```
+
+    Run OpenSees with VTKHDF support in the same directory.
+
+    ```bash
+    OpenSees pile.tcl
+    ```
+
+    The Tcl file runs Femora's default OpenSees procedure for the dynamic
+    stage: Newmark with Newton at the time step of the wave field, 0.001 s,
+    with the UmfPack solver. In one process the `PML` case takes about 11 s
+    per step, so its 12,000 steps take more than a day.
+
+    To run on several processes with OpenSeesMP, partition the model in
+    step 3. Set `num_partitions=8` in the absorber call of the chosen
+    boundary, and add it to the section of the soil and the pile.
+
+    ```python
+    model.interface.boundary.absorber(
+        num_layers=3, num_partitions=8, partition_algo="kd-tree", geometry="Rectangular",
+        boundary_type="PML", rayleigh_damping=0.10, match_damping=False,
+    )
+    model.assembler.create_section(meshparts=["soft_layer", "stiff_layer", "pile"], num_partitions=8)
+    ```
+
+    The Tcl file then uses the MUMPS solver. The `PML` and `Rayleigh` cases
+    run on 16 processes, 8 for the soil and pile and 8 for the absorber. The
+    `Fixed` case has no absorber and runs on 8.
+
+    ```bash
+    mpiexec -n 16 OpenSeesMP pile.tcl
+    ```
 
 ??? example "View the complete Python script"
     ```python
