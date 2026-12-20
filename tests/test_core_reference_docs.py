@@ -10,7 +10,7 @@ CORE = ROOT / "src/femora/core"
 DOCUMENTED = ("action_base", "action_manager", "process_manager", "model",
               "material_manager", "nd_material_manager", "uniaxial_material_manager", "material_base",
               "element_manager", "beam_element_manager", "brick_element_manager",
-              "quad_element_manager", "special_element_manager", "element_base",
+              "special_element_manager", "element_base",
               "section_manager", "section_base", "transformation_manager", "transformation_base",
               "meshpart_manager", "meshpart_base", "line_meshpart_base", "assembler",
               "constraint_manager", "constraint_base", "sp_constraint_manager",

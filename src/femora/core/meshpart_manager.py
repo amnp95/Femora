@@ -21,7 +21,6 @@ if TYPE_CHECKING:
     from femora.components.mesh.general_meshparts import ExternalMesh
     from femora.components.mesh.line_meshparts import SingleLineMesh
     from femora.components.mesh.line_meshparts import StructuredLineMesh
-    from femora.components.mesh.surface_meshparts import CircularOGrid2D
     from femora.components.mesh.volume_meshparts import CustomRectangularGrid3D
     from femora.components.mesh.volume_meshparts import GeometricStructuredRectangular3D
     from femora.components.mesh.volume_meshparts import StructuredRectangular3D
@@ -373,59 +372,6 @@ class VolumeMeshNamespace(_MeshPartNamespace):
 
 
 
-class SurfaceMeshNamespace(_MeshPartNamespace):
-    """Surface-mesh factories accessed through ``model.meshpart.surface``.
-
-    These return registered parts, not standalone solver domains. Use a
-    compatible surface element definition and assemble the part separately.
-    """
-
-    __doc_controls__ = {"summary": True, "members": ["circular_o_grid"]}
-
-    def circular_o_grid(
-        self,
-        user_name: str,
-        element: Element,
-        region: Optional[RegionBase] = None,
-        *,
-        R: float,
-        r0_ratio: float = 0.4,
-        nt: int = 24,
-        nr: int = 12,
-        merge_tolerance: float = 1e-12,
-    ) -> CircularOGrid2D:
-        """Generate a circular quadrilateral surface O-grid and register it.
-
-        Args:
-            user_name (str): Unique part name.
-            element (Element): Compatible surface element definition.
-            region (RegionBase | None): Region; None uses the global region.
-            R (float): Outer radius in model length units.
-            r0_ratio (float): Inner core ratio of the O-grid construction.
-            nt (int): Circumferential discretization parameter.
-            nr (int): Radial discretization parameter.
-            merge_tolerance (float): Coincident-point merging tolerance.
-
-        Returns:
-            part (MeshPart): Registered CircularOGrid2D. This is a surface mesh,
-                not an extruded volume; concrete topology validation applies.
-        """
-        from femora.components.mesh.surface_meshparts import CircularOGrid2D
-
-        component = CircularOGrid2D(
-            user_name,
-            element,
-            region,
-            R=R,
-            r0_ratio=r0_ratio,
-            nt=nt,
-            nr=nr,
-            merge_tolerance=merge_tolerance,
-        )
-        self._manager.add(component)
-        return component
-
-
 class GeneralMeshNamespace(_MeshPartNamespace):
     """Import or wrap meshes through ``model.meshpart.general``.
 
@@ -545,7 +491,6 @@ class MeshPartManager:
     Attributes:
         line (LineMeshNamespace): Single-line and structured-line factories.
         volume (VolumeMeshNamespace): Rectangular and radial volume meshes.
-        surface (SurfaceMeshNamespace): Surface mesh factories.
         general (GeneralMeshNamespace): External and composite meshes.
 
     Example:
@@ -602,7 +547,6 @@ class MeshPartManager:
         self._tagging = CompactRetagPolicy[MeshPart]()
         self.line = LineMeshNamespace(self)
         self.volume = VolumeMeshNamespace(self)
-        self.surface = SurfaceMeshNamespace(self)
         self.general = GeneralMeshNamespace(self)
 
     def add(self, meshpart: MeshPart) -> MeshPart:

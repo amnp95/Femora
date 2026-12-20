@@ -64,7 +64,7 @@ class Model:
         material: Material registry with ``nd`` and ``uniaxial`` factories.
         section: Beam, shell, fiber, and other section factories.
         transformation: Coordinate-transformation definitions for elements.
-        element: Beam, brick, quad, and special element definitions.
+        element: Beam, brick, and special element definitions.
         meshpart: Factories and registry for discretized component meshes.
         assembler: Section creation, mesh combination, and partitioning.
         interface: Connections between separate model components.

@@ -17,7 +17,7 @@ A mesh part answers a practical question:
 
 > What piece of geometry should exist, and which element template should be used to discretize it?
 
-For example, a mesh part can represent a soil block, a pile, a beam line, a foundation slab, a surface mesh, or an imported external mesh. Each part is named, inspectable, and can be assembled later with other parts.
+For example, a mesh part can represent a soil block, a pile, a beam line, a foundation slab, or an imported external mesh. Each part is named, inspectable, and can be assembled later with other parts.
 
 ```mermaid
 flowchart LR
@@ -57,10 +57,6 @@ flowchart LR
 
     1D source geometry for piles, columns, beams, braces, and repeated line grids.
 
--   :material-vector-square: **Surface**
-
-    2D source geometry for surface discretizations such as circular O-grid layouts.
-
 -   :material-database-import-outline: **General**
 
     Imported or prebuilt mesh data for advanced workflows.
@@ -81,7 +77,6 @@ Use separate mesh parts when different pieces of the model have different roles:
 | --- | --- |
 | Soil layers or zones | Separate volume mesh parts with different materials, density, or mesh spacing. |
 | Piles, beams, columns, or braces | Line mesh parts using beam or line element templates. |
-| Slabs, shells, or surfaces | Surface mesh parts with compatible surface elements. |
 | Complex geometry created elsewhere | Imported general mesh parts. |
 | Already-prepared cell data | Composite mesh parts for advanced workflows. |
 
@@ -224,19 +219,6 @@ These examples are intentionally small. They show the shape of each API rather t
     )
     ```
 
-=== "Surface"
-
-    ```python
-    surface = model.meshpart.surface.circular_o_grid(
-        user_name="foundation_surface",
-        element=quad,
-        R=5.0,
-        r0_ratio=0.35,
-        nt=32,
-        nr=8,
-    )
-    ```
-
 === "External"
 
     ```python
@@ -250,7 +232,7 @@ These examples are intentionally small. They show the shape of each API rather t
     ```
 
 ???+ note "Examples assume compatible element templates"
-    The tabbed examples focus on mesh-part creation. Variables such as `beam`, `quad`, and `brick` must be created with element templates compatible with the selected mesh part family.
+    The tabbed examples focus on mesh-part creation. Variables such as `beam` and `brick` must be created with element templates compatible with the selected mesh part family.
 
 ---
 
@@ -284,21 +266,6 @@ One of the main advantages of mesh parts is that they can be inspected before th
       <iframe
         src="../../assets/meshparts/family_line.html"
         title="Line mesh part preview"
-        loading="lazy">
-      </iframe>
-    </div>
-
-=== "Surface"
-
-    ```python
-    # Plot the surface mesh part
-    surface.plot(show_edges=True)
-    ```
-
-    <div class="femora-embed">
-      <iframe
-        src="../../assets/meshparts/family_surface.html"
-        title="Surface mesh part preview"
         loading="lazy">
       </iframe>
     </div>
@@ -453,13 +420,12 @@ The older `mass_per_length` argument is kept for compatibility, but new models s
 
 ---
 
-## Surface And General Mesh Parts
+## General Mesh Parts
 
-Not every source geometry is a simple box or line. Femora also supports surface and general mesh sources.
+Not every source geometry is a simple box or line. Femora also supports general mesh sources.
 
 | Namespace call | Use case |
 | --- | --- |
-| `model.meshpart.surface.circular_o_grid(...)` | 2D circular O-grid style surface meshes. |
 | `model.meshpart.general.external_mesh(...)` | Imported PyVista mesh or mesh file. |
 | `model.meshpart.general.composite(...)` | Advanced prebuilt mesh data with existing tags. |
 
@@ -480,7 +446,7 @@ Femora has different levels of geometry helpers:
 
 | Tool type | What it gives you | Tradeoff |
 | --- | --- | --- |
-| Built-in mesh part classes | Standard volume, line, surface, and imported mesh sources. | Flexible enough for most direct modeling workflows. |
+| Built-in mesh part classes | Standard volume, line, and imported mesh sources. | Flexible enough for most direct modeling workflows. |
 | General/composite mesh parts | Control over imported or already-prepared mesh data. | Requires more care with topology, tags, and metadata. |
 | Higher-level tools | Conventional structures or repeated modeling patterns built from mesh parts. | Faster for supported cases, but restricted by the assumptions of that tool. |
 

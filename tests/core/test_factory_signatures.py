@@ -41,7 +41,6 @@ BUILTIN_FAMILIES = {
     "material.uniaxial": ["elastic", "steel01", "concrete02"],
     "element.beam": ["elastic", "disp", "force", "truss"],
     "element.brick": ["std", "pml3d", "ssp"],
-    "element.quad": ["ssp"],
     "element.special": [
         "ghost_node",
         "asd_embedded_node",
@@ -92,7 +91,6 @@ BUILTIN_FAMILIES = {
         "custom_rectangular_grid",
         "geometric_rectangular_grid",
     ],
-    "meshpart.surface": ["circular_o_grid"],
     "meshpart.general": ["external_mesh", "composite"],
 }
 BUILTIN_CASES = [(path, name) for path, names in BUILTIN_FAMILIES.items() for name in names]

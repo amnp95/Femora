@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING, Dict, Iterator, Optional, List, Union
 from femora.core.element_base import Element
 from femora.core.beam_element_manager import BeamElementManager
 from femora.core.brick_element_manager import BrickElementManager
-from femora.core.quad_element_manager import QuadElementManager
 from femora.core.special_element_manager import SpecialElementManager
 from femora.core.tagging import CompactRetagPolicy
 from femora.core.material_base import Material
@@ -34,7 +33,6 @@ class ElementManager:
     Attributes:
         beam (BeamElementManager): Beam-column and truss factories.
         brick (BrickElementManager): Three-dimensional continuum factories.
-        quad (QuadElementManager): Quadrilateral continuum factories.
         special (SpecialElementManager): Auxiliary and contact element factories.
 
     Example:
@@ -80,7 +78,6 @@ class ElementManager:
         # Initialize namespaces
         self.beam = BeamElementManager(self)
         self.brick = BrickElementManager(self)
-        self.quad = QuadElementManager(self)
         self.special = SpecialElementManager(self)
 
     # ------------------------------------------------------------------

@@ -133,38 +133,7 @@ def main():
     export_plotter(pl, assets_dir / "family_line.html")
     print("Generated family_line.html")
     
-    # 3. Surface family
-    quad_el = model.element.quad.ssp(
-        ndof=2,
-        material=soil_nd,
-        Type="PlaneStrain",
-        Thickness=1.0,
-    )
-    # Workaround for case-sensitive CircularOGrid2D element check
-    quad_el.element_type = "sspquad"
-    
-    surface_part = model.meshpart.surface.circular_o_grid(
-        user_name="foundation_surface",
-        element=quad_el,
-        R=5.0,
-        r0_ratio=0.35,
-        nt=16,
-        nr=4,
-    )
-    surface_part.generate_mesh()
-    
-    pl = setup_plotter("Surface Mesh Part (foundation_surface)")
-    pl.add_mesh(
-        surface_part.mesh,
-        color="#a97461",
-        show_edges=True,
-        edge_color="#ffffff",
-        line_width=2.0,
-    )
-    export_plotter(pl, assets_dir / "family_surface.html")
-    print("Generated family_surface.html")
-    
-    # 4. External family
+    # 3. External family
     cylinder_mesh = pv.Cylinder(radius=2.0, height=5.0, direction=(0.0, 0.0, 1.0)).triangulate()
     external_part = model.meshpart.general.external_mesh(
         user_name="imported_domain",
@@ -189,7 +158,7 @@ def main():
     # Original mesh for comparison wireframe
     original_mesh = volume_part.mesh.copy()
     
-    # 5. Original state (solid block, no wireframe comparison needed)
+    # 4. Original state (solid block, no wireframe comparison needed)
     pl = setup_plotter("Original soil box")
     pl.add_mesh(
         original_mesh,
@@ -201,7 +170,7 @@ def main():
     export_plotter(pl, assets_dir / "soil_box_original.html")
     print("Generated soil_box_original.html")
     
-    # 6. Translated state
+    # 5. Translated state
     pl = setup_plotter("Translated soil box ([12, 0, 0])")
     # Original as blue wireframe
     pl.add_mesh(
@@ -230,7 +199,7 @@ def main():
     export_plotter(pl, assets_dir / "soil_box_translated.html")
     print("Generated soil_box_translated.html")
     
-    # 7. Rotated state
+    # 6. Rotated state
     pl = setup_plotter("Rotated soil box (15 degrees about Z)")
     # Original as blue wireframe
     pl.add_mesh(
@@ -259,7 +228,7 @@ def main():
     export_plotter(pl, assets_dir / "soil_box_rotated.html")
     print("Generated soil_box_rotated.html")
     
-    # 8. Translated + Rotated state
+    # 7. Translated + Rotated state
     pl = setup_plotter("Translated + Rotated soil box")
     # Original as blue wireframe
     pl.add_mesh(
