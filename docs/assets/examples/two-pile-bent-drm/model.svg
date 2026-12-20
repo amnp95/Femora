@@ -1,27 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-labelledby="title desc">
-  <title id="title">Two-pile bent under DRM excitation</title>
-  <desc id="desc">Cross-section: two piles embedded five meters in soil, connected by a beam three meters above the surface, with a center mass. DRM and PML layers surround the sides and base. Not to scale.</desc>
-  <rect width="800" height="450" rx="18" fill="#faf8f5"/>
-  <path d="M95 175H705V385H95Z" fill="#d7e5e3" stroke="#668c87" stroke-width="2"/>
-  <path d="M140 175H660V340H140Z" fill="#efe0c5" stroke="#ba9762" stroke-width="2"/>
-  <rect x="165" y="175" width="470" height="140" fill="#d7c7af"/>
-  <g stroke="#ad9980" stroke-width=".8" opacity=".7">
-    <path d="M165 210H635M165 245H635M165 280H635M210 175V315M260 175V315M310 175V315M360 175V315M410 175V315M460 175V315M510 175V315M560 175V315M610 175V315"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1110 410" role="img" aria-labelledby="title desc">
+  <title id="title">Two-pile bent under DRM excitation, to scale</title>
+  <desc id="desc">Left: section at y = 0. Two piles of 0.75 m diameter, 5 m apart at x = -2.5 m and x = +2.5 m, run from z = -5 m to z = +3 m, where a beam of the same section joins them; a 25,000 kg mass, acting in x only, sits at the beam's centre. The elastic soil box is 16 m long and 8 m deep, meshed in 0.5 m bricks. A one-element DRM layer, 0.5 m, lines the box's sides and base. Four PML layers, 2 m thick, with 5 % Rayleigh damping, surround it inside fixed exterior faces. Right: plan of the same box, 16 m by 6 m, with the piles, the beam, the mass and the section line; the PML is 2 m on every side. Both views are to scale.</desc>
+  <style>
+    svg { --bg: #fbf8f6; --ink: #342b27; --soil: #dabb92; --drm: #87b396; --absorber: #ccaa9d; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg: #1e1e1e; --ink: #f3e7e0; --soil: #806540; --drm: #406b51; --absorber: #6b4e44; }
+    }
+    text { fill: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 13px; }
+    .title { font-size: 14px; font-weight: 600; }
+    .strong { font-weight: 600; }
+    .small { font-size: 11px; font-weight: 600; }
+    .soil { fill: var(--soil); }
+    .drm { fill: var(--drm); }
+    .absorber { fill: var(--absorber); }
+    .members { fill: var(--ink); opacity: .8; }
+    .mass { fill: var(--ink); stroke: var(--bg); stroke-width: 2; }
+    .fixity { fill: none; stroke: var(--ink); stroke-width: 5; }
+    .dimension { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+    .cut { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 12 4 2 4; }
+  </style>
+  <rect width="1110" height="410" fill="var(--bg)" />
+  <!-- Both views: 20 px per metre. Section: x = 0 at 300 px, the ground (z = 0) at 140 px. -->
+  <text x="300" y="18" text-anchor="middle" class="title">Section at y = 0</text>
+  <!-- PML: four 0.5 m layers on the sides and base, bounded by fixed exterior faces. -->
+  <rect x="100" y="140" width="40" height="200" class="absorber" />
+  <rect x="460" y="140" width="40" height="200" class="absorber" />
+  <rect x="100" y="300" width="400" height="40" class="absorber" />
+  <path d="M100 140 V340 H500 V140" class="fixity" />
+  <!-- The DRM layer: the physical soil's outer element layer. -->
+  <rect x="140" y="140" width="10" height="160" class="drm" />
+  <rect x="450" y="140" width="10" height="160" class="drm" />
+  <rect x="140" y="290" width="320" height="10" class="drm" />
+  <rect x="150" y="140" width="300" height="150" class="soil" />
+  <!-- The piles and the beam joining them share one 0.75 m section. -->
+  <g class="members">
+    <rect x="242.5" y="80" width="15" height="160" />
+    <rect x="342.5" y="80" width="15" height="160" />
+    <rect x="242.5" y="72.5" width="115" height="15" />
   </g>
-  <path d="M280 285V100H520V285" fill="none" stroke="#324c59" stroke-width="13" stroke-linejoin="round"/>
-  <circle cx="400" cy="100" r="18" fill="#ba493c" stroke="#92342a" stroke-width="2"/>
-  <path d="M80 175H720" stroke="#85745b" stroke-width="2"/>
-  <path d="M90 175V390H710V175" fill="none" stroke="#597577" stroke-width="3" stroke-dasharray="7 5"/>
-  <g font-family="sans-serif" font-size="17" fill="#283b42">
-    <text x="400" y="44" text-anchor="middle">Two piles + connecting beam</text>
-    <text x="427" y="84">25,000 kg (x direction)</text>
-    <text x="570" y="156">Ground: z = 0</text>
-    <text x="310" y="143">Beam: z = +3 m</text>
-    <text x="280" y="309" text-anchor="middle">x = -2.5 m</text>
-    <text x="520" y="309" text-anchor="middle">x = +2.5 m</text>
-    <text x="400" y="269" text-anchor="middle">Elastic soil</text>
-    <text x="400" y="333" text-anchor="middle">DRM layer</text>
-    <text x="400" y="373" text-anchor="middle">PML absorbing region</text>
-    <text x="400" y="423" text-anchor="middle" font-size="14">Schematic cross-section; not to scale</text>
+  <circle cx="300" cy="80" r="9" class="mass" />
+  <path d="M70 140 V300 M65 140 H75 M65 300 H75" class="dimension" />
+  <path d="M140 356 H460 M140 344 V364 M460 344 V364" class="dimension" />
+  <text x="62" y="225" text-anchor="end">8 m</text>
+  <text x="300" y="374" text-anchor="middle">16 m</text>
+  <text x="300" y="60" text-anchor="middle">Mass 25,000 kg, in x only</text>
+  <text x="234" y="84" text-anchor="end">Beam, z = +3 m</text>
+  <text x="368" y="110">Piles at x = ±2.5 m,</text>
+  <text x="368" y="126">0.75 m diameter</text>
+  <text x="106" y="134">Ground, z = 0</text>
+  <text x="368" y="245">Tip, z = −5 m</text>
+  <text x="300" y="268" text-anchor="middle">Elastic soil, 0.5 m bricks</text>
+  <text x="300" y="286" text-anchor="middle" class="small">DRM layer: one element, 0.5 m</text>
+  <text x="300" y="317" text-anchor="middle" class="strong">PML: 4 layers, 2 m</text>
+  <text x="300" y="333" text-anchor="middle" class="strong">5 % Rayleigh damping</text>
+  <text x="507" y="240" transform="rotate(90 507 240)" text-anchor="middle" class="small" style="font-size:12px">Fixed exterior face</text>
+  <!-- Plan: x = 0 at 830 px, y = 0 at 200 px (y up). -->
+  <text x="830" y="18" text-anchor="middle" class="title">Plan</text>
+  <rect x="630" y="100" width="400" height="200" class="absorber" />
+  <rect x="670" y="140" width="320" height="120" class="drm" />
+  <rect x="680" y="150" width="300" height="100" class="soil" />
+  <rect x="630" y="100" width="400" height="200" class="fixity" />
+  <g class="members">
+    <circle cx="780" cy="200" r="7.5" />
+    <circle cx="880" cy="200" r="7.5" />
+    <rect x="780" y="192.5" width="100" height="15" />
   </g>
+  <circle cx="830" cy="200" r="8" class="mass" />
+  <!-- The section is cut along y = 0. -->
+  <path d="M615 200 H1045" class="cut" />
+  <path d="M1050 140 V260 M1045 140 H1055 M1045 260 H1055" class="dimension" />
+  <path d="M780 232 H880 M780 227 V237 M880 227 V237" class="dimension" />
+  <text x="1060" y="205">6 m</text>
+  <text x="690" y="194">Section</text>
+  <text x="830" y="178" text-anchor="middle">Piles, beam and mass</text>
+  <text x="830" y="250" text-anchor="middle">5 m</text>
+  <text x="830" y="125" text-anchor="middle" class="strong">PML: 4 layers, 2 m</text>
+  <text x="555" y="398" text-anchor="middle" class="title">Both views to scale.</text>
 </svg>

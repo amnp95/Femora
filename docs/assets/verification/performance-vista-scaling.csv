@@ -1,0 +1,18 @@
+series,program,hardware,elements,equations,gravity_s,shaking_steps,shaking_ms_per_step,total_s,memory_gb,notes,partition,nodes,element,heaviest_over_mean,job_elapsed_s,node_hours,energy_mj,job
+"FemoraX, gg nodes (144 Grace cores)",FemoraX 7363e22,NVIDIA Grace-Grace (144 cores a node),25000000,74700600,1180.288,1120,567.452,2352.805,157.737,,gg,1,SSPbrick,1.0,2507,0.7,1.431,1212708
+"FemoraX, gg nodes (144 Grace cores)",FemoraX 7363e22,NVIDIA Grace-Grace (144 cores a node),49984900,149531100,1614.581,1120,623.545,2868.499,157.736,,gg,2,SSPbrick,1.0,3045,1.69,2.565,1212709
+"FemoraX, gg nodes (144 Grace cores)",FemoraX 7363e22,NVIDIA Grace-Grace (144 cores a node),100000000,299400600,1398.876,1120,557.792,2577.66,157.809,,gg,4,SSPbrick,1.0,2767,3.07,5.783,1212710
+"FemoraX, gg nodes (144 Grace cores)",FemoraX 7363e22,NVIDIA Grace-Grace (144 cores a node),199939600,598971000,1658.214,1120,630.323,2924.948,157.761,,gg,8,SSPbrick,1.0,3136,6.97,8.28,1212711
+"FemoraX, gg nodes (144 Grace cores)",FemoraX 7363e22,NVIDIA Grace-Grace (144 cores a node),400000000,1198800600,1430.108,1120,586.3,2629.321,157.809,,gg,16,SSPbrick,1.0,2863,12.72,16.816,1212712
+"FemoraX, gg nodes (144 Grace cores)",FemoraX 7363e22,NVIDIA Grace-Grace (144 cores a node),499969600,1498567800,1506.389,1120,703.016,2837.478,157.799,,gg,20,SSPbrick,1.0,3057,16.98,26.911,1212715
+"FemoraX, gg nodes (144 Grace cores)",FemoraX 7363e22,NVIDIA Grace-Grace (144 cores a node),499969600,1498567800,1113.689,1120,410.706,1921.811,98.625,,gg,32,SSPbrick,1.0,2079,18.48,29.191,1212716
+"FemoraX, gg nodes (144 Grace cores)",FemoraX 7363e22,NVIDIA Grace-Grace (144 cores a node),160022500,479309100,1892.383,1120,616.803,3173.993,170.506,,gg,32,stdBrick,1.0,3230,28.71,32.037,1212718
+"FemoraX, gh nodes (H200)",FemoraX 7363e22,NVIDIA GH200 (one H200 a node),9985600,29767800,405.842,1120,231.959,930.448,62.988,,gh,1,SSPbrick,1.0,1006,0.28,0.409,1212702
+"FemoraX, gh nodes (H200)",FemoraX 7363e22,NVIDIA GH200 (one H200 a node),19980900,59675100,406.243,1120,237.427,937.933,63.048,,gh,2,SSPbrick,1.0,1017,0.56,0.943,1212703
+"FemoraX, gh nodes (H200)",FemoraX 7363e22,NVIDIA GH200 (one H200 a node),39942400,119448600,409.614,1120,242.087,947.833,63.033,,gh,4,SSPbrick,1.0,1035,1.15,1.271,1212704
+"FemoraX, gh nodes (H200)",FemoraX 7363e22,NVIDIA GH200 (one H200 a node),79923600,239235000,366.698,1120,243.144,906.198,63.064,,gh,8,SSPbrick,1.0,1001,2.22,2.75,1212705
+"FemoraX, gh nodes (H200)",FemoraX 7363e22,NVIDIA GH200 (one H200 a node),160022500,479309100,414.437,1120,247.996,959.971,63.133,,gh,16,SSPbrick,1.0,1056,4.69,6.779,1212706
+"FemoraX, gh nodes (H200)",FemoraX 7363e22,NVIDIA GH200 (one H200 a node),320052100,959083500,412.261,1120,248.37,958.775,63.134,,gh,32,SSPbrick,1.0,1061,9.43,13.926,1212707
+"FemoraX, gh nodes (H200)",FemoraX 7363e22,NVIDIA GH200 (one H200 a node),499969600,1498567800,414.589,1120,250.348,963.849,63.12,,gh,50,SSPbrick,1.0,1077,14.96,21.116,1212713
+"FemoraX, gh nodes (H200)",FemoraX 7363e22,NVIDIA GH200 (one H200 a node),499969600,1498567800,288.826,1120,194.514,716.693,49.313,,gh,64,SSPbrick,1.0,803,14.28,21.052,1212714
+"FemoraX, gh nodes (H200)",FemoraX 7363e22,NVIDIA GH200 (one H200 a node),127916100,383070300,197.965,1120,83.127,305.858,68.15,,gh,64,stdBrick,1.0,341,6.06,9.17,1212717

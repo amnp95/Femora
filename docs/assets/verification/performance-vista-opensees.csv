@@ -1,0 +1,10 @@
+series,program,hardware,elements,equations,gravity_s,shaking_steps,shaking_ms_per_step,total_s,memory_gb,notes
+"OpenSees, one Grace core",OpenSees 3.8.0 (93f7e8e),1 core of NVIDIA Grace,10000,24600,1.0,2175,66.65,146,0.33,"gravity with ProfileSPD; whole run from the driver's clock, model definition and MPI start included"
+"OpenSeesMP, 8 processes",OpenSees 3.8.0 (93f7e8e) OpenSeesMP,8 cores of NVIDIA Grace,10000,24600,1.0,2175,10.51,25,,"gravity with ParallelProfileSPD (system Mumps crashed in this build), shaking with MPIDiagonal; whole run from the driver's clock, model definition and MPI start included"
+"OpenSeesMP, 8 processes",OpenSees 3.8.0 (93f7e8e) OpenSeesMP,8 cores of NVIDIA Grace,102400,288600,1413.0,2175,103.61,1639,,"gravity with ParallelProfileSPD (system Mumps crashed in this build), shaking with MPIDiagonal; whole run from the driver's clock, model definition and MPI start included"
+"OpenSeesMP, 72 processes",OpenSees 3.8.0 (93f7e8e) OpenSeesMP,"NVIDIA Grace, 72 Neoverse V2 cores",10000,24600,1.2,2175,3.2,11,,"gravity with ParallelProfileSPD (system Mumps crashed in this build), shaking with MPIDiagonal; whole run from the driver's clock, model definition and MPI start included"
+"OpenSeesMP, 72 processes",OpenSees 3.8.0 (93f7e8e) OpenSeesMP,"NVIDIA Grace, 72 Neoverse V2 cores",102400,288600,1441.6,2175,32.16,1515,,"gravity with ParallelProfileSPD (system Mumps crashed in this build), shaking with MPIDiagonal; whole run from the driver's clock, model definition and MPI start included"
+"FemoraX, 72 Grace cores",FemoraX (7363e22),"NVIDIA Grace, 72 Neoverse V2 cores",10000,24600,0.7,2279,0.483,2.5,0.062,force kernel flat_gather_cached
+"FemoraX, 72 Grace cores",FemoraX (7363e22),"NVIDIA Grace, 72 Neoverse V2 cores",102400,288600,16.5,2279,5.306,33.2,0.642,force kernel flat_gather_cached
+"FemoraX, one H200",FemoraX (7363e22),NVIDIA GH200 (H200 GPU 96 GB),10000,24600,1.2,2279,0.429,3.3,0.062,force kernel team_gather_ept8_cached
+"FemoraX, one H200",FemoraX (7363e22),NVIDIA GH200 (H200 GPU 96 GB),102400,288600,4.7,2279,2.307,13.0,0.642,force kernel team_gather_ept8_cached

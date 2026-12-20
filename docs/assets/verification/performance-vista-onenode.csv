@@ -1,0 +1,5 @@
+series,program,hardware,elements,equations,gravity_s,shaking_steps,shaking_ms_per_step,total_s,memory_gb,notes
+"FemoraX, one H200",FemoraX (7363e22),NVIDIA GH200 (H200 GPU 96 GB),9985600,29767800,405.8,1120,232.1,930.2,63.0,"SSPbrick, 1 s of shaking; force kernel team_gather_ept8_cached; about 248 s outside the stages (the stable step's reference eigenvalues)"
+"FemoraX, 72 Grace cores",FemoraX (7363e22),"NVIDIA Grace, 72 Neoverse V2 cores",9985600,29767800,1045.4,1120,446.8,1956.6,63.0,"SSPbrick, 1 s of shaking; force kernel flat_gather_cached; setup 86 s (the auto-tune); 325 s outside the stages"
+"FemoraX, one H200",FemoraX (7363e22),NVIDIA GH200 (H200 GPU 96 GB),1988100,5880300,220.3,1120,80.2,323.1,67.8,"stdBrick, 1 s of shaking; force kernel team_gather_ept4_cached"
+"FemoraX, 72 Grace cores",FemoraX (7363e22),"NVIDIA Grace, 72 Neoverse V2 cores",1988100,5880300,1122.8,1120,360.3,1802.5,67.8,"stdBrick, 1 s of shaking; force kernel flat_gather; setup 267 s (the auto-tune)"

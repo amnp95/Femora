@@ -1,0 +1,76 @@
+<svg viewBox="0 0 1110 390" role="img" aria-labelledby="dynamic-pile-title dynamic-pile-desc">
+  <title id="dynamic-pile-title">Dynamic pile-soil boundary study, to scale</title>
+  <desc id="dynamic-pile-desc">Left: section at y = 0. A 1 m pile runs from z = -5 m to z = +2 m with a 25,000 kg head mass, in a 16 m long and 8 m deep soil box with a 2 m upper layer and a 6 m lower layer. A one-element DRM layer, 0.67 m, lines the box's sides and base. Three PML layers, 2 m thick, surround it inside fixed exterior faces; a dashed line marks the 3.33 m extent of the five Rayleigh layers. Right: plan of the same box, 16 m by 6 m, with the pile at its centre; in y the DRM layer is 0.6 m, the PML 1.8 m and the Rayleigh layers 3 m. Both views are to scale.</desc>
+  <defs>
+    <marker id="wave-arrow" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+    <path d="M0,0 L8,4 L0,8 Z" fill="var(--md-accent-fg-color)" />
+    </marker>
+  </defs>
+  <!-- Both views: 20 px per metre. Section: x = 0 at 300 px, the ground (z = 0) at 100 px. -->
+  <text x="300" y="26" text-anchor="middle" class="schematic-caption">Section at y = 0</text>
+  <!-- PML: three 0.67 m layers on the sides and base. -->
+  <rect x="100" y="100" width="40" height="200" class="schematic-absorber" />
+  <rect x="460" y="100" width="40" height="200" class="schematic-absorber" />
+  <rect x="100" y="260" width="400" height="40" class="schematic-absorber" />
+  <!-- The five Rayleigh layers reach 3.33 m instead. -->
+  <path d="M73 100 V327 H527 V100" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 5" />
+  <!-- Fixed exterior faces bound the PML. -->
+  <path d="M100 100 V300 H500 V100" fill="none" class="schematic-outer-fixity" />
+  <!-- The DRM layer: the physical soil's outer element layer. -->
+  <rect x="140" y="100" width="13" height="160" class="schematic-drm-layer" />
+  <rect x="447" y="100" width="13" height="160" class="schematic-drm-layer" />
+  <rect x="140" y="247" width="320" height="13" class="schematic-drm-layer" />
+  <!-- The physical soil: 2 m upper layer over a 6 m lower layer. -->
+  <rect x="153" y="100" width="294" height="40" class="schematic-soil-upper" />
+  <rect x="153" y="140" width="294" height="107" class="schematic-soil-lower" />
+  <g stroke="currentColor" stroke-width="1.5">
+  <path d="M140 76 H460 M140 71 V81 M460 71 V81" />
+  <path d="M50 100 V260 M45 100 H55 M45 140 H55 M45 260 H55" />
+  </g>
+  <text x="215" y="69" text-anchor="middle" class="schematic-label" style="font-size:13px">16 m</text>
+  <text x="42" y="125" text-anchor="end" class="schematic-label" style="font-size:13px">2 m</text>
+  <text x="42" y="205" text-anchor="end" class="schematic-label" style="font-size:13px">6 m</text>
+  <!-- The pile, 1 m wide, and its head mass at z = +2 m. -->
+  <rect x="290" y="60" width="20" height="140" fill="currentColor" fill-opacity=".8" />
+  <rect x="280" y="51" width="40" height="18" rx="3" class="schematic-mass" />
+  <!-- Waves radiate from both sides of the pile. -->
+  <path d="M314 118 C326 115, 336 117, 348 123" class="schematic-wave" style="stroke-width:2" />
+  <path d="M314 158 C326 155, 336 157, 348 163" class="schematic-wave" style="stroke-width:2" />
+  <path d="M314 186 C326 183, 336 185, 348 191" class="schematic-wave" style="stroke-width:2" />
+  <path d="M286 118 C274 115, 264 117, 252 123" class="schematic-wave" style="stroke-width:2" />
+  <path d="M286 158 C274 155, 264 157, 252 163" class="schematic-wave" style="stroke-width:2" />
+  <path d="M286 186 C274 183, 264 185, 252 191" class="schematic-wave" style="stroke-width:2" />
+  <text x="328" y="64" class="schematic-label" style="font-size:13px">Head mass 25,000 kg, z = +2 m</text>
+  <text x="316" y="95" class="schematic-label" style="font-size:13px">Pile, 1 m diameter</text>
+  <text x="316" y="216" class="schematic-label" style="font-size:13px">Tip, z = −5 m</text>
+  <text x="146" y="95" class="schematic-label" style="font-size:13px">Ground, z = 0</text>
+  <text x="160" y="116" class="schematic-label" style="font-size:13px">Upper soil</text>
+  <text x="160" y="133" class="schematic-label" style="font-size:13px">Vs = 190 m/s</text>
+  <text x="160" y="217" class="schematic-label" style="font-size:13px">Lower soil</text>
+  <text x="160" y="234" class="schematic-label" style="font-size:13px">Vs = 240 m/s</text>
+  <text x="352" y="170" class="schematic-label" style="font-size:13px">Radiated</text>
+  <text x="352" y="185" class="schematic-label" style="font-size:13px">waves</text>
+  <text x="300" y="257" text-anchor="middle" class="schematic-drm-label" style="font-size:11px">DRM layer: one element, 0.67 m</text>
+  <text x="300" y="285" text-anchor="middle" class="schematic-absorber-label" style="font-size:13px">PML: 3 layers, 2 m</text>
+  <text x="300" y="319" text-anchor="middle" class="schematic-label" style="font-size:13px">Rayleigh: 5 layers, 3.33 m (dashed)</text>
+  <text x="507" y="200" transform="rotate(90 507 200)" text-anchor="middle" class="schematic-fixed-label" style="font-size:12px">Fixed exterior face</text>
+  <!-- Plan: x = 0 at 830 px, y = 0 at 220 px (y up). -->
+  <text x="830" y="26" text-anchor="middle" class="schematic-caption">Plan</text>
+  <path d="M603 100 H1057 V340 H603 Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 5" />
+  <rect x="630" y="124" width="400" height="192" class="schematic-absorber" />
+  <rect x="670" y="160" width="320" height="120" class="schematic-drm-layer" />
+  <rect x="683" y="172" width="294" height="96" class="schematic-soil-upper" />
+  <rect x="630" y="124" width="400" height="192" fill="none" class="schematic-outer-fixity" />
+  <circle cx="830" cy="220" r="10" fill="currentColor" fill-opacity=".8" />
+  <!-- The section is cut along y = 0. -->
+  <path d="M590 220 H1070" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="12 4 2 4" />
+  <g stroke="currentColor" stroke-width="1.5">
+  <path d="M1080 160 V280 M1075 160 H1085 M1075 280 H1085" />
+  </g>
+  <text x="1090" y="225" class="schematic-label" style="font-size:13px">6 m</text>
+  <text x="690" y="214" class="schematic-label" style="font-size:13px">Section</text>
+  <text x="846" y="240" class="schematic-label" style="font-size:13px">Pile</text>
+  <text x="830" y="147" text-anchor="middle" class="schematic-absorber-label" style="font-size:13px">PML: 3 layers, 1.8 m</text>
+  <text x="830" y="117" text-anchor="middle" class="schematic-label" style="font-size:12px">Rayleigh: 5 layers, 3 m (dashed)</text>
+  <text x="555" y="372" text-anchor="middle" class="schematic-caption">Both views to scale; the PML is drawn and the dashed line marks the Rayleigh layers instead.</text>
+</svg>
