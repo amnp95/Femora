@@ -72,8 +72,7 @@ def generate_force_plot() -> Path:
     response = end_distributions(element_count, history[-1])
     depths = np.linspace(LEGACY_PLOT_BOTTOM, LEGACY_PLOT_TOP, element_count + 1)
 
-    # Keep the legacy arrangement and Matplotlib defaults for direct comparison
-    # with examples/SoilStructureInteraction/Example0/plot_moment.py.
+    # Keep the legacy plot's arrangement and Matplotlib defaults.
     figure, axes = plt.subplots(3, 2, figsize=(6, 8), constrained_layout=True)
     components = (
         ("Px", axes[0, 0], "Shear Forces Px"),
