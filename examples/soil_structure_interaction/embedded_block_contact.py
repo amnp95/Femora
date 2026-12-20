@@ -90,13 +90,12 @@ model.assembler.create_section(
 )
 
 # Each filter selects a buried face by its outward block normal.
-# int_type=0 updates the contact state within each step.
 contact_bottom = model.interface.node_interface(
     name="block_soil_contact_bottom",
     constrained_node="foundation_block",
     retained_nodes=["soil"],
     normal_filter=[0.0, 0.0, -1.0],
-    contact=True, Kn=1.0e8, Kt=1.0e8, mu=0.5, int_type=0,
+    contact=True, Kn=1.0e8, Kt=1.0e8, mu=0.5,
 )
 if SIDE_CONTACT:
     contact_x_min = model.interface.node_interface(
@@ -104,28 +103,28 @@ if SIDE_CONTACT:
         constrained_node="foundation_block",
         retained_nodes=["soil"],
         normal_filter=[-1.0, 0.0, 0.0],
-        contact=True, Kn=1.0e8, Kt=1.0e8, mu=0.5, int_type=0,
+        contact=True, Kn=1.0e8, Kt=1.0e8, mu=0.5,
     )
     contact_x_max = model.interface.node_interface(
         name="block_soil_contact_x_max",
         constrained_node="foundation_block",
         retained_nodes=["soil"],
         normal_filter=[1.0, 0.0, 0.0],
-        contact=True, Kn=1.0e8, Kt=1.0e8, mu=0.5, int_type=0,
+        contact=True, Kn=1.0e8, Kt=1.0e8, mu=0.5,
     )
     contact_y_min = model.interface.node_interface(
         name="block_soil_contact_y_min",
         constrained_node="foundation_block",
         retained_nodes=["soil"],
         normal_filter=[0.0, -1.0, 0.0],
-        contact=True, Kn=1.0e8, Kt=1.0e8, mu=0.5, int_type=0,
+        contact=True, Kn=1.0e8, Kt=1.0e8, mu=0.5,
     )
     contact_y_max = model.interface.node_interface(
         name="block_soil_contact_y_max",
         constrained_node="foundation_block",
         retained_nodes=["soil"],
         normal_filter=[0.0, 1.0, 0.0],
-        contact=True, Kn=1.0e8, Kt=1.0e8, mu=0.5, int_type=0,
+        contact=True, Kn=1.0e8, Kt=1.0e8, mu=0.5,
     )
 
 model.assembler.assemble(merge_points=False, progress_callback=lambda *_: None)

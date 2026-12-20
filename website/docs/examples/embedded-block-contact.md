@@ -78,8 +78,7 @@ interface's selection and normals.
     block to the soil and prevent opening or sliding. `contact=True` selects
     frictional contact instead of the tied embedded formulation. `Kn` controls
     normal penetration, `Kt` controls tangential compliance, and `mu` is the
-    friction coefficient. With `int_type=0` the contact state, open or closed,
-    is updated within each step, as the explicit lateral stage needs.
+    friction coefficient.
 
     ```python
     --8<-- "examples/soil_structure_interaction/embedded_block_contact.py:contact"

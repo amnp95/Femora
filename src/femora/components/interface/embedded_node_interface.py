@@ -79,7 +79,7 @@ class EmbeddedNodeInterface(InterfaceBase, GeneratesMeshMixin):
         Kn: float = 1e8,
         Kt: float = 1e8,
         mu: float = 0.5,
-        int_type: int = 1,
+        int_type: int = 0,
         area_scaled: bool = False,
         *,
         meshpart,
@@ -107,7 +107,7 @@ class EmbeddedNodeInterface(InterfaceBase, GeneratesMeshMixin):
             Kt: Tangential penalty stiffness for contact. Defaults to 1e8.
             mu: Friction coefficient for contact. Defaults to 0.5.
             int_type: Contact integration type: 0 for implicit or 1 for
-                IMPL-EX. Defaults to 1.
+                IMPL-EX. Defaults to 0.
             area_scaled: If True, ``Kn`` and ``Kt`` are stiffnesses per unit area
                 (force / length / area) and each contact node receives
                 ``Kn * A`` and ``Kt * A``, with ``A`` its tributary area on the
