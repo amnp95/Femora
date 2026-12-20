@@ -145,9 +145,9 @@
     {
       "slug": "embedded-block-contact",
       "title": "Foundation Contact and Separation",
-      "summary": "Connect a shallow foundation to soil with frictional contact, then expose uplift through lateral rocking.",
+      "summary": "Compare four ways to connect an embedded foundation block to soil with frictional contact: excavated or not, base or base and sides.",
       "preview": "../assets/examples/embedded-block-contact/index.html",
-      "previewTitle": "Rocking foundation contact shown in three-dimensional and section views",
+      "previewTitle": "Foundation block in a 1 m pit with contact on its base and sides",
       "categories": ["Soil-Structure Interaction", "Interfaces"],
       "tags": ["Contact", "Separation", "Foundation rocking"],
       "level": "Intermediate",

@@ -1,4 +1,4 @@
-"""Render the embedded foundation contact response as a two-panel movie."""
+"""Render the four foundation-contact cases side by side as a movie."""
 
 from pathlib import Path
 
@@ -8,173 +8,83 @@ import pyvista as pv
 import femora as fm
 
 
-RESULTS = Path("example_outputs/embedded_block_contact/results").resolve()
-MOVIE = RESULTS / "block_contact_tilt.mp4"
-DEFORMATION_SCALE = 2.0
+OUTPUT_DIR = Path("example_outputs/embedded_block_contact")
+MOVIE = OUTPUT_DIR / "block_contact_cases.mp4"
+DEFORMATION_SCALE = 300.0
 
+# Each case's output directory and its panel title. Run the model script once
+# per case first.
+CASES = [
+    ("not_excavated_base_only", "Not excavated, base only"),
+    ("not_excavated_base_and_sides", "Not excavated, base and sides"),
+    ("excavated_base_only", "Excavated, base only"),
+    ("excavated_base_and_sides", "Excavated, base and sides"),
+]
 
-with fm.results.open(str(RESULTS / "block_contact*.vtkhdf")) as results:
-    if results.number_of_partitions != 1:
-        raise RuntimeError("The temporary model expects one VTKHDF partition")
-    if "displacement" not in results.readers[0].available_point_responses:
-        raise RuntimeError("The VTKHDF result does not contain displacement")
+# Read every case's mesh and displacement history from its newest run.
+cases = []
+for folder, title in CASES:
+    run = max((OUTPUT_DIR / folder).glob("femora-*"), key=lambda path: path.stat().st_mtime)
+    with fm.results.open(str(run / "block_contact*.vtkhdf")) as results:
+        mesh = results.mesh(copy=True)
+        frames = []
+        for step in range(results.number_of_steps):
+            frames.append(results.readers[0].point_frame("displacement", step)[:, :3])
+        times = np.asarray(results.times)
+    cases.append((title, mesh, frames, times))
 
-    reader = results.readers[0]
-    mesh = results.mesh(copy=True)
-    original_points = mesh.points.copy()
-
-    # Soil cell centers are below the embedded block's bottom at z = -0.25 m.
+plotter = pv.Plotter(shape=(2, 2), off_screen=True, window_size=(1600, 1088))
+panels = []
+for index, (title, mesh, frames, times) in enumerate(cases):
+    # The block's bricks are 0.5 m, the soil's 0.25 m. Keep one brick of each
+    # body behind the section plane y = 0: the section through the contact.
+    volumes = mesh.compute_cell_sizes()["Volume"]
     centers = mesh.cell_centers().points
-    block_3d = mesh.extract_cells(centers[:, 2] > -0.25)
-    soil_3d = mesh.extract_cells(
-        (centers[:, 2] < -0.25) & (centers[:, 2] > -2.6)
+    block = mesh.extract_cells((volumes > 0.1) & (centers[:, 1] > 0.0) & (centers[:, 1] < 0.5))
+    soil = mesh.extract_cells(
+        (volumes < 0.1) & (centers[:, 2] > -2.6) & (centers[:, 1] > 0.0) & (centers[:, 1] < 0.25)
     )
-    # Retain only the back half of the upper soil layer. This exposes the
-    # embedded faces and makes opening at the contact readable in side view.
-    block_section = block_3d.copy(deep=True)
-    soil_section = mesh.extract_cells(
-        (centers[:, 2] < -0.25)
-        & (centers[:, 2] > -2.6)
-        & (centers[:, 1] > 0.0)
-    )
-    block_3d_ids = np.asarray(
-        block_3d.point_data["vtkOriginalPointIds"], dtype=int
-    )
-    soil_3d_ids = np.asarray(
-        soil_3d.point_data["vtkOriginalPointIds"], dtype=int
-    )
-    block_section_ids = np.asarray(
-        block_section.point_data["vtkOriginalPointIds"], dtype=int
-    )
-    soil_section_ids = np.asarray(
-        soil_section.point_data["vtkOriginalPointIds"], dtype=int
-    )
-    undeformed_block_3d = block_3d.copy(deep=True)
-    undeformed_block_section = block_section.copy(deep=True)
+    block_ids = np.asarray(block.point_data["vtkOriginalPointIds"], dtype=int)
+    soil_ids = np.asarray(soil.point_data["vtkOriginalPointIds"], dtype=int)
 
-    top_left = results.nearest_point((-1.0, 0.0, 1.75), tolerance=1.0e-6)
-    top_right = results.nearest_point((1.0, 0.0, 1.75), tolerance=1.0e-6)
-    left_index = top_left.index
-    right_index = top_right.index
-
-    plotter = pv.Plotter(shape=(1, 2), off_screen=True, window_size=(1600, 720))
-
-    plotter.subplot(0, 0)
-    plotter.add_mesh(
-        soil_3d,
-        color="#b89b72",
-        opacity=0.20,
-        show_edges=False,
-    )
-    plotter.add_mesh(
-        soil_3d,
-        style="wireframe",
-        color="#665845",
-        opacity=1.0,
-        line_width=1.2,
-    )
-    plotter.add_mesh(
-        undeformed_block_3d,
-        style="wireframe",
-        color="#77716a",
-        opacity=0.45,
-        line_width=1.0,
-    )
-    plotter.add_mesh(
-        block_3d,
-        color="#d56345",
-        show_edges=True,
-        edge_color="#542d24",
-        line_width=1.2,
-    )
-    plotter.set_background("#f4f1e8")
-    plotter.reset_camera()
-    plotter.camera_position = [
-        (-7.2, -9.0, 4.8),
-        (0.0, 0.0, -0.4),
-        (0.0, 0.0, 1.0),
-    ]
-    plotter.reset_camera_clipping_range()
-    plotter.add_text("3D model", font_size=14, color="#2d2925")
-    load_arrow_3d = pv.Arrow(
-        start=(-2.2, -0.05, 1.35),
-        direction=(1.0, 0.0, 0.0),
-        scale=1.1,
-        tip_length=0.12,
-        tip_radius=0.055,
-        shaft_radius=0.020,
-    )
-    plotter.add_mesh(load_arrow_3d, color="#2f6f8f")
-
-    plotter.subplot(0, 1)
-    plotter.add_mesh(
-        soil_section,
-        color="#b89b72",
-        opacity=0.38,
-        show_edges=False,
-    )
-    plotter.add_mesh(
-        soil_section,
-        style="wireframe",
-        color="#665845",
-        opacity=1.0,
-        line_width=1.2,
-    )
-    plotter.add_mesh(
-        undeformed_block_section,
-        style="wireframe",
-        color="#77716a",
-        opacity=0.50,
-        line_width=1.0,
-    )
-    plotter.add_mesh(
-        block_section,
-        color="#d56345",
-        show_edges=True,
-        edge_color="#542d24",
-        line_width=1.2,
-    )
+    plotter.subplot(index // 2, index % 2)
+    plotter.add_mesh(soil, color="#d2bd96", show_edges=False)
+    plotter.add_mesh(soil, style="wireframe", color="#665845", line_width=1.0)
+    plotter.add_mesh(block.copy(deep=True), style="wireframe", color="#77716a",
+                     opacity=0.5, line_width=1.0)
+    plotter.add_mesh(block, color="#8c949c", show_edges=True, edge_color="#3c4349",
+                     line_width=1.2)
+    plotter.add_mesh(pv.Arrow(start=(-2.2, -0.05, 0.6), direction=(1.0, 0.0, 0.0), scale=1.0,
+                              tip_length=0.14, tip_radius=0.06, shaft_radius=0.022),
+                     color="#2f6f8f")
     plotter.set_background("#f4f1e8")
     plotter.enable_parallel_projection()
     plotter.view_xz()
     plotter.reset_camera()
-    plotter.camera.zoom(1.20)
-    plotter.add_text("Contact section", font_size=14, color="#2d2925")
-    load_arrow_section = pv.Arrow(
-        start=(-2.2, -0.05, 1.35),
-        direction=(1.0, 0.0, 0.0),
-        scale=1.1,
-        tip_length=0.12,
-        tip_radius=0.055,
-        shaft_radius=0.020,
-    )
-    plotter.add_mesh(load_arrow_section, color="#2f6f8f")
-    plotter.open_movie(str(MOVIE), framerate=25, quality=8)
+    plotter.camera.zoom(1.25)
+    plotter.add_text(title, font_size=13, color="#2d2925")
+    # Draw the block a little in front of the soil where the two overlap.
+    points = mesh.points.copy()
+    in_front = points.copy()
+    in_front[:, 1] -= 0.02
+    panels.append((points, in_front, block, block_ids, soil, soil_ids))
 
-    times = results.times
-    try:
-        for step in range(results.number_of_steps):
-            displacement = reader.point_frame("displacement", step)[:, :3]
-            deformed = original_points + DEFORMATION_SCALE * displacement
-            block_3d.points = deformed[block_3d_ids]
-            soil_3d.points = deformed[soil_3d_ids]
-            block_section.points = deformed[block_section_ids]
-            soil_section.points = deformed[soil_section_ids]
-
-            dz = displacement[right_index, 2] - displacement[left_index, 2]
-            rotation = np.degrees(np.arctan2(dz, 2.0))
-            load_fraction = min(max(float(times[step]) / float(times[-1]), 0.0), 1.0)
-            plotter.subplot(0, 1)
-            plotter.add_text(
-                f"Time {times[step]:.2f} s | Load {100.0 * load_fraction:.0f}% | "
-                f"Rotation {rotation:.3f} deg | {DEFORMATION_SCALE:g}x deformation",
-                name="status",
-                position="lower_left",
-                font_size=13,
-                color="#2d2925",
-            )
-            plotter.write_frame()
-    finally:
-        plotter.close()
+# Every case records the same times.
+title, mesh, frames, times = cases[0]
+plotter.open_movie(str(MOVIE), framerate=25, quality=8)
+try:
+    for step in range(len(times)):
+        for index, (points, in_front, block, block_ids, soil, soil_ids) in enumerate(panels):
+            motion = DEFORMATION_SCALE * cases[index][2][step]
+            block.points = (in_front + motion)[block_ids]
+            soil.points = (points + motion)[soil_ids]
+        plotter.subplot(1, 1)
+        plotter.add_text(
+            f"Time {times[step]:.2f} s | {DEFORMATION_SCALE:g}x deformation",
+            name="status", position="lower_right", font_size=12, color="#2d2925",
+        )
+        plotter.write_frame()
+finally:
+    plotter.close()
 
 print(f"Created {MOVIE}")

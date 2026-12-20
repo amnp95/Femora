@@ -101,6 +101,7 @@ class SpecialElementManager:
         orient: list[float] | tuple[float, float, float] | None = None,
         orient_map: dict[int, list[float]] | None = None,
         int_type: int = 0,
+        scale_map: dict[int, float] | None = None,
     ) -> EmbeddedNodeContact3D:
         """Register an embedded-node contact definition.
 
@@ -112,6 +113,8 @@ class SpecialElementManager:
             orient (list[float] | tuple[float, float, float] | None): Contact normal.
             orient_map (dict[int, list[float]] | None): Per-element normal overrides.
             int_type (int): Contact integration selector.
+            scale_map (dict[int, float] | None): Factor per constrained node
+                tag multiplying ``Kn`` and ``Kt``, such as a tributary area.
 
         Returns:
             element (EmbeddedNodeContact3D): Registered definition. Penalty
@@ -129,6 +132,7 @@ class SpecialElementManager:
             orient=orient,
             orient_map=orient_map,
             int_type=int_type,
+            scale_map=scale_map,
         )
         self._manager.add(component)
         return component

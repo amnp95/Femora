@@ -845,3 +845,84 @@ def test_a_pml_element_with_alpha_and_beta_writes_them(tmp_path):
         assert attrs["type"] == "PML" and attrs["mesh_type"] == "General"
         assert attrs["alpha0"] == 3.0 and attrs["beta0"] == 150.0
         assert "m" not in attrs and "R" not in attrs and "Cp" not in attrs
+
+
+def _contact_foundation(tmp_path):
+    """A foundation block 0.5 m into a soil block, its base in frictional contact with the soil."""
+    model = Model(model_name="femorax_contact_test", model_path=str(tmp_path))
+    soil = model.material.nd.elastic_isotropic(user_name="soil", E=2.0e4, nu=0.3, rho=1.9)
+    model.meshpart.volume.uniform_rectangular_grid(
+        user_name="soil",
+        element=model.element.brick.std(ndof=3, material=soil),
+        x_min=-2.0,
+        x_max=2.0,
+        y_min=-2.0,
+        y_max=2.0,
+        z_min=-2.0,
+        z_max=0.0,
+        nx=2,
+        ny=2,
+        nz=2,
+    )
+    concrete = model.material.nd.elastic_isotropic(user_name="concrete", E=3.0e7, nu=0.2, rho=2.5)
+    model.meshpart.volume.uniform_rectangular_grid(
+        user_name="block",
+        element=model.element.brick.std(ndof=3, material=concrete),
+        x_min=-0.5,
+        x_max=0.5,
+        y_min=-0.5,
+        y_max=0.5,
+        z_min=-0.5,
+        z_max=0.5,
+        nx=2,
+        ny=2,
+        nz=2,
+    )
+    model.assembler.create_section(["soil", "block"], num_partitions=0, merge_points=False)
+    model.interface.node_interface(
+        name="base",
+        constrained_node="block",
+        retained_nodes=["soil"],
+        normal_filter=[0.0, 0.0, -1.0],
+        contact=True,
+        Kn=1.0e6,
+        Kt=2.0e6,
+        mu=0.4,
+        int_type=1,
+    )
+    model.assembler.assemble(merge_points=False, progress_callback=lambda *_: None)
+    return model
+
+
+def test_export_writes_embedded_node_contact_elements(tmp_path):
+    from femora.components.element.embedded_node_contact import EmbeddedNodeContact3D
+
+    model = _contact_foundation(tmp_path)
+    model.export()
+    mesh = model.assembled_mesh
+    definitions = np.asarray(mesh.cell_data["ElementTag"])
+    contacts = [
+        cell
+        for cell, definition in enumerate(definitions)
+        if isinstance(model.element.get(int(definition)), EmbeddedNodeContact3D)
+    ]
+    assert contacts
+    with h5py.File(tmp_path / "femorax_contact_test.femorax.h5", "r") as f:
+        (group,) = [g for g in f["elements"].values() if g.attrs["type"] == "EmbeddedNodeContact"]
+        assert group.attrs["Kn"] == 1.0e6 and group.attrs["Kt"] == 2.0e6
+        assert group.attrs["mu"] == 0.4 and group.attrs["int_type"] == 1
+        assert "material" not in group.attrs
+        assert list(group["tags"][()]) == [cell + 1 for cell in contacts]
+        assert group["connectivity"].shape == (len(contacts), 5)
+        assert list(group["connectivity"][0]) == [point + 1 for point in mesh.get_cell(contacts[0]).point_ids]
+        np.testing.assert_allclose(group["orient"][()], np.tile([0.0, 0.0, 1.0], (len(contacts), 1)), atol=1e-12)
+        assert "embedded_node" not in f.get("constraints/mp", {})
+
+
+def test_embedded_node_contact_with_scaled_stiffness_is_refused(tmp_path):
+    element = Model().element.special.embedded_node_contact(
+        ndof=3, Kn=1.0, Kt=1.0, mu=0.5, scale_map={1: 2.0}
+    )
+    with ModelFile(str(tmp_path / "contact.h5")) as out:
+        with pytest.raises(ValueError, match="scale_map"):
+            element.export(out.group("elements/000000"))

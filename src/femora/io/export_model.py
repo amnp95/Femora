@@ -20,6 +20,7 @@ from femora.components.analysis.stages import DynamicStage, GravityStage, Static
 from femora.components.constraint.mp_constraints import EqualDOF, RigidDiaphragm, RigidLink
 from femora.components.damping.dampings import RayleighDamping, UniformDamping
 from femora.components.element.asd_embedded_node import ASDEmbeddedNodeElement3D
+from femora.components.element.embedded_node_contact import EmbeddedNodeContact3D
 from femora.components.element.ghost_node import GhostNodeElement
 from femora.components.interface.embedded_beam_solid_interface import EmbeddedBeamSolidInterface
 from femora.components.interface.embedded_node_interface import EmbeddedNodeInterface
@@ -180,7 +181,8 @@ def _write_elements(
     """Write one ``/elements/<index>`` group per Femora element definition.
 
     Ghost-node and embedded-node definitions write no group: their cells are
-    not elements.
+    not elements. An embedded-node contact group also holds each element's
+    contact normal, from its constrained node.
 
     Args:
         model: Femora Model instance with an assembled mesh.
@@ -206,9 +208,13 @@ def _write_elements(
             )
         points = connectivity[offsets[cells][:, None] + np.arange(sizes[0])]
         group = out.group(f"elements/{index:06d}", femora_tag=int(definition))
-        export_component(model.element.get(int(definition)), group)
+        component = model.element.get(int(definition))
+        export_component(component, group)
         group.dataset("tags", element_tags[cells], "int32")
         group.dataset("connectivity", node_tags[points], "int32")
+        if isinstance(component, EmbeddedNodeContact3D):
+            normals = [component.orientation(int(node)) for node in node_tags[points][:, 0]]
+            group.dataset("orient", normals, "float64")
 
 
 def _write_mass(mesh: Any, out: ModelFile, node_tags: np.ndarray, ndf: np.ndarray) -> None:
