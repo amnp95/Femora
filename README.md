@@ -1,7 +1,7 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/GeotechUW/Femora/main/website/ReadMe.png" alt="Femora" width="350">
 
-  <p><em>Build, run and read 3D soil and soil-structure models in Python</em></p>
+  <p><em>Dynamic soil-structure interaction analysis in Python</em></p>
 
   <p>
     <a href="https://pypi.org/project/femora/"><img src="https://img.shields.io/pypi/v/femora?color=blue&label=PyPI" alt="PyPI version"/></a>
@@ -14,10 +14,11 @@
 ---
 
 **Femora** (Fast Efficient Meta-modeling for OpenSees-based Resilience Analysis) is a Python
-library for large 3D models in geotechnical and earthquake engineering. You build a model from
-reusable parts (soil layers, piles, foundations, buildings and the interfaces between them),
-run it on your own computer with `model.run()`, and read the results in Python. The same model
-can also be exported as an OpenSees Tcl script.
+library for dynamic soil-structure interaction (SSI) analysis: large 3D models of soil,
+foundations and structures under earthquake loading. You build a model from reusable parts
+(soil layers, piles, foundations, buildings and the interfaces between them), run it on your
+own computer with `model.run()`, and read the results in Python. The same model can also be
+exported as an OpenSees Tcl script.
 
 ## Features
 
