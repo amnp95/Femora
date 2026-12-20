@@ -38,7 +38,8 @@ function surface(scene, {points, faces}, color, order) {
   }
   lines.setIndex(edges);
   const fill = new THREE.Mesh(triangles, new THREE.MeshBasicMaterial({
-    color, transparent:true, depthWrite:false
+    color, transparent:true, depthWrite:false,
+    polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1
   }));
   const wire = new THREE.LineSegments(lines, new THREE.LineBasicMaterial({
     transparent:true, depthWrite:false
@@ -128,7 +129,12 @@ export async function createScene(root) {
       if (absorbers[name]) parts.push([absorbers[name], name === boundary ? absorber : {shown: false}]);
     }
     for (const [{fill, wire}, {shown}] of parts) {
-      fill.visible = shown;
+      const transparent = opacity < .999;
+      if (fill.material.transparent !== transparent) fill.material.needsUpdate = true;
+      fill.material.transparent = transparent;
+      // Opaque regions must hide the pile and the mesh edges behind them.
+      fill.material.depthWrite = !transparent;
+      fill.visible = shown && opacity > 0;
       fill.material.opacity = opacity;
       wire.visible = shown && edges && opacity > 0;
       wire.material.opacity = Math.min(.65, opacity * 1.45);
