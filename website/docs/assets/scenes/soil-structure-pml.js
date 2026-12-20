@@ -121,7 +121,7 @@ export async function createScene(root) {
   let legend;
   function update() {
     const panel = controls?.panel;
-    const opacity = panel ? Number(panel.querySelector('#soil-opacity').value) / 100 : .2;
+    const opacity = panel ? Number(panel.querySelector('#soil-opacity').value) / 100 : (preview ? 1 : .2);
     const edges = controls?.mesh.checked ?? true;
     const boundary = panel?.querySelector('select')?.value ?? data.boundary;
     const parts = regions.map(region => [region, region]);
